@@ -58,7 +58,7 @@
   let currentGroupsState = null;
   let currentRelationResults = {};
   let latestProjection = null;
-  let showAllProperties = false;
+  let mobileGlossarySelection = null;
   let relationConflicts = [];
   const expandedAncestors = new Set();
   let currentNStr = "1729";
@@ -344,6 +344,7 @@
   }
 
   function triggerAnalysis(immediate = false) {
+    closeMobileGlossary();
     const wasRunning = analysisRunning;
     cancelAnalysis(false);
     if (wasRunning) updateAnalysisStatus("stopped", ["입력이 변경되어 이전 계산을 중단했습니다."]);
@@ -416,7 +417,6 @@
   }
 
   // --- 성질 목록 렌더링 (각 성질 이름 옆에 도출 근거 수식을 항상 함께 표시) ---
-  const toggleAllPropertiesBtn = document.getElementById("toggleAllPropertiesBtn");
   elTableProperties.addEventListener("toggle", event => {
     const owner = event.target.dataset.owner;
     if (owner) {
@@ -424,18 +424,12 @@
       else expandedAncestors.delete(owner);
     }
   }, true);
-  toggleAllPropertiesBtn.addEventListener("click", () => {
-    showAllProperties = !showAllProperties;
-    if (currentGroupsState) renderPropertyTable(currentGroupsState);
-  });
 
   function renderPropertyTable(groupsState) {
     const view = window.IntegerRelations.project(groupsState, currentRelationResults, currentNStr);
     latestProjection = view;
     relationConflicts = view.conflicts;
-    toggleAllPropertiesBtn.textContent = showAllProperties ? "대표 성질만 보기" : "전체 성질 보기";
-    toggleAllPropertiesBtn.setAttribute("aria-pressed", String(showAllProperties));
-    const items = showAllProperties ? view.all : view.representatives;
+    const items = view.representatives;
     const categories = new Map();
     const row = (p, nested = false) => {
       const cls = "prop-entry-btn" + (p.highlight ? " is-notable" : "") + (activeClickedPropName === p.name ? " active-term" : "");
@@ -448,7 +442,7 @@
         ${p.confidence !== "proven" ? '<span class="property-probable">잠정 · 소수성 미증명</span>' : ""}
         ${p.formula ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>` : ""}
         ${proof ? `<span class="property-proof">${escapeHtml(proof)}</span>` : ""}
-        ${!nested && !showAllProperties && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</summary>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
+        ${!nested && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</summary>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
       </div>`;
     };
     for (const p of items) {
@@ -457,6 +451,7 @@
       categories.get(category).push(p);
     }
     elTableProperties.innerHTML = [...categories].map(([category, props]) => `<div class="ledger-row"><dt class="ledger-term">${escapeHtml(category === "probable" ? "잠정 성질" : view.categoryLabels[category] || "기타 성질")}</dt><dd class="ledger-val">${props.map(p => row(p)).join("")}</dd></div>`).join("");
+    syncGlossaryButtons();
     const mainCount = view.representatives.filter(p => p.confidence === "proven").length;
     elPropertyCountNote.textContent = `(대표 ${mainCount}개 · 전체 확정 ${view.confirmedCount}개${view.probableCount ? ` · 잠정 ${view.probableCount}개` : ""})`;
     updateAnalysisStatus();
@@ -752,9 +747,41 @@
     }
   }
 
+  function syncGlossaryButtons() {
+    const mobile = window.matchMedia("(max-width: 940px)").matches;
+    document.querySelectorAll(".prop-entry-btn").forEach(btn => {
+      btn.classList.toggle("active-term", Boolean(activeClickedPropName) && btn.getAttribute("data-prop-name") === activeClickedPropName);
+      if (mobile) {
+        btn.setAttribute("aria-controls", "mobileFootnoteDrawer");
+        btn.setAttribute("aria-expanded", String(!elMobileDrawer.hidden && mobileGlossarySelection?.key === btn.getAttribute("data-term") && mobileGlossarySelection?.name === btn.getAttribute("data-prop-name")));
+      } else {
+        btn.removeAttribute("aria-controls");
+        btn.removeAttribute("aria-expanded");
+      }
+    });
+  }
+
+  function closeMobileGlossary(restoreFocus = false) {
+    if (!elMobileDrawer || elMobileDrawer.hidden) return;
+    const previous = mobileGlossarySelection;
+    elMobileDrawer.hidden = true;
+    mobileGlossarySelection = null;
+    activeClickedPropName = null;
+    syncGlossaryButtons();
+    if (restoreFocus && previous) {
+      const button = [...document.querySelectorAll(".prop-entry-btn")].find(btn => btn.getAttribute("data-term") === previous.key && btn.getAttribute("data-prop-name") === previous.name);
+      if (button) button.focus({ preventScroll: true });
+    }
+  }
+
   function showGlossaryTerm(key, triggeredByUserClick = false, clickedPropName = null) {
     const entry = window.MATH_GLOSSARY && window.MATH_GLOSSARY[key];
     if (!entry) return;
+    const mobile = window.matchMedia("(max-width: 940px)").matches;
+    if (triggeredByUserClick === true && mobile && !elMobileDrawer.hidden && mobileGlossarySelection?.key === key && mobileGlossarySelection?.name === clickedPropName) {
+      closeMobileGlossary();
+      return;
+    }
     activeGlossaryKey = key;
     if (clickedPropName !== undefined) {
       activeClickedPropName = clickedPropName;
@@ -769,10 +796,6 @@
     document.querySelectorAll(".index-chip").forEach(chip => {
       chip.classList.toggle("active", chip.getAttribute("data-term") === key);
     });
-    document.querySelectorAll(".prop-entry-btn").forEach(btn => {
-      const isClickedExact = Boolean(activeClickedPropName) && btn.getAttribute("data-prop-name") === activeClickedPropName;
-      btn.classList.toggle("active-term", isClickedExact);
-    });
 
     if (elMarginaliaBox && triggeredByUserClick !== "init") {
       elMarginaliaBox.scrollTo({ top: 0, behavior: "smooth" });
@@ -786,14 +809,21 @@
         setTimeout(() => elMarginaliaBox.classList.remove("flash-highlight"), 700);
       }
 
-      if (window.matchMedia("(max-width: 940px)").matches && elMobileDrawer) {
+      if (mobile && elMobileDrawer) {
         document.getElementById("mobileGlossaryTitle").textContent = entry.title;
         document.getElementById("mobileGlossarySymbol").textContent = entry.symbol;
         document.getElementById("mobileGlossaryDef").textContent = entry.def;
         document.getElementById("mobileGlossaryNote").textContent = entry.note;
         elMobileDrawer.hidden = false;
+        mobileGlossarySelection = { key, name: clickedPropName };
+        const selected = [...document.querySelectorAll(".prop-entry-btn")].find(btn => btn.getAttribute("data-term") === key && btn.getAttribute("data-prop-name") === clickedPropName);
+        if (selected) {
+          const overlap = selected.getBoundingClientRect().bottom - elMobileDrawer.getBoundingClientRect().top + 12;
+          if (overlap > 0) window.scrollBy({ top: overlap, behavior: "smooth" });
+        }
       }
     }
+    syncGlossaryButtons();
   }
 
   // --- 이벤트 바인딩 ---
@@ -855,10 +885,18 @@
   });
 
   if (elCloseFootnoteBtn && elMobileDrawer) {
-    elCloseFootnoteBtn.addEventListener("click", () => {
-      elMobileDrawer.hidden = true;
-    });
+    elCloseFootnoteBtn.addEventListener("click", () => closeMobileGlossary(true));
   }
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !elMobileDrawer.hidden) {
+      event.preventDefault();
+      closeMobileGlossary(true);
+    }
+  });
+  window.matchMedia("(max-width: 940px)").addEventListener("change", () => {
+    closeMobileGlossary();
+    syncGlossaryButtons();
+  });
 
   document.body.addEventListener("click", e => {
     const termTrigger = e.target.closest("[data-term]");

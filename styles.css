@@ -17,7 +17,6 @@
   --font-mono: "IBM Plex Mono", Consolas, monospace;
 }
 
-.property-view-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1rem 0; }
 .property-ancestors { grid-column: 1 / -1; min-width: 0; margin: .25rem 0 .5rem; color: var(--ink-secondary); font-size: .9rem; }
 .property-ancestors summary { cursor: pointer; padding: .35rem 0; }
 .property-ancestors .ancestor-item { padding-left: 1rem; border-left: 2px solid var(--rule-light); margin: .5rem 0; }
@@ -826,10 +825,14 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 50;
   background-color: var(--paper-elevated);
   border-top: 2.5px solid var(--rule-heavy);
-  padding: 0.9rem 1.25rem 1.15rem;
+  padding: 0.9rem 1.25rem calc(1.15rem + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -2px 0 rgba(25, 24, 22, 0.08);
 }
 
@@ -858,7 +861,9 @@ body {
   appearance: none;
   background: none;
   border: 1px solid var(--rule-medium);
-  padding: 0.1rem 0.45rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.3rem 0.6rem;
   font-family: var(--font-serif);
   font-size: 0.76rem;
   color: var(--ink-secondary);
