@@ -85,7 +85,7 @@
       return;
     }
     try {
-      worker = new Worker("worker.js");
+      worker = new Worker("worker.js?v=properties-10");
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
@@ -112,7 +112,7 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js";
+    script.src = "worker.js?v=properties-10";
     script.onload = function () {
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;
       if (typeof workerFn === "function") {
