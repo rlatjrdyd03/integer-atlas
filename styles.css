@@ -902,3 +902,15 @@ body {
   }
 }
 
+.analysis-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+.analysis-status-bar p { margin: 0; }
+#analysisDetails { margin: 0.75rem 0; font-size: 0.875rem; }
+#analysisDetails summary { cursor: pointer; }
+#analysisReasons { padding-left: 1.5rem; }

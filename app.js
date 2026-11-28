@@ -43,6 +43,10 @@
   let fallbackQueue = [];
   let debounceTimer = null;
   let worker = null;
+  let workerGeneration = 0;
+  let analysisRunning = false;
+  let analysisOutcome = "idle";
+  let analysisReasons = [];
 
   let activeGlossaryKey = "sum_of_cubes";
   let activeClickedPropName = null;
@@ -77,6 +81,44 @@
   const elMobileDrawer = document.getElementById("mobileFootnoteDrawer");
   const elCloseFootnoteBtn = document.getElementById("closeFootnoteBtn");
   const elMarginaliaBox = document.getElementById("marginaliaBox");
+  const elAnalysisStatus = document.getElementById("analysisStatus");
+  const elStopAnalysis = document.getElementById("stopAnalysisBtn");
+  const elAnalysisDetails = document.getElementById("analysisDetails");
+  const elAnalysisReasons = document.getElementById("analysisReasons");
+
+  function updateAnalysisStatus(outcome = analysisOutcome, reasons = analysisReasons) {
+    analysisOutcome = outcome;
+    analysisReasons = reasons;
+    const count = currentGroupsState ? Object.values(currentGroupsState).reduce((sum, items) => sum + items.length, 0) : 0;
+    const labels = { running: "성질 분석 중…", complete: "지원 범위 분석 완료", partial: "분석 종료 · 일부 미판정", stopped: "분석 중단 · 일부 미판정", error: "분석 종료 · 일부 미판정", idle: "입력을 기다리는 중" };
+    elAnalysisStatus.textContent = `${labels[outcome]}${outcome === "idle" ? "" : ` · 현재 ${count}개 발견`}`;
+    elStopAnalysis.hidden = !analysisRunning;
+    elAnalysisDetails.hidden = reasons.length === 0;
+    elAnalysisReasons.replaceChildren(...reasons.map(reason => {
+      const item = document.createElement("li");
+      item.textContent = reason;
+      return item;
+    }));
+  }
+
+  function cancelAnalysis(showStatus = false) {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    activeJobId = ++jobCounter;
+    lastDispatchedPayload = null;
+    workerGeneration++;
+    if (worker && typeof worker.terminate === "function") worker.terminate();
+    worker = null;
+    fallbackActive = false;
+    fallbackReady = false;
+    fallbackQueue = [];
+    analysisRunning = false;
+    elDeepLoading.hidden = true;
+    stopFactorAnimation();
+    if (showStatus) {
+      stopFactorAnimation();
+      updateAnalysisStatus("stopped", ["사용자가 계산을 중단했습니다. 확인된 결과는 유지하며, 나머지 성질은 미판정입니다."]);
+    }
+  }
 
   // --- Web Worker 초기화 (http/file 모두 백그라운드 Web Worker 우선 구동) ---
   function initWorker() {
@@ -85,10 +127,13 @@
       return;
     }
     try {
-      worker = new Worker("worker.js?v=properties-10");
+      worker = new Worker("worker.js?v=progressive-1");
+      const createdWorker = worker;
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
+        if (worker !== createdWorker) return;
         if (e && typeof e.preventDefault === "function") e.preventDefault();
+        createdWorker.terminate();
         createInlineWorkerFallback();
       };
     } catch (_err) {
@@ -100,6 +145,7 @@
     if (fallbackActive) return;
     fallbackActive = true;
     fallbackReady = false;
+    const generation = workerGeneration;
 
     worker = {
       postMessage: function (msg) {
@@ -112,32 +158,26 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js?v=properties-10";
+    script.src = "worker.js?v=progressive-1";
     script.onload = function () {
+      if (generation !== workerGeneration) return;
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;
       if (typeof workerFn === "function") {
         try {
           const blob = new Blob([`(${workerFn.toString()})(self);`], { type: "application/javascript" });
           const blobUrl = URL.createObjectURL(blob);
           const realWorker = new Worker(blobUrl);
+          URL.revokeObjectURL(blobUrl);
           realWorker.onmessage = handleWorkerMessage;
+          realWorker.onerror = () => {
+            if (generation === workerGeneration) handleWorkerMessage({ data: { jobId: activeJobId, stage: "error", error: "백그라운드 Worker를 시작하지 못했습니다. 정적 웹 서버에서 다시 열어 주세요." } });
+          };
           worker = realWorker;
           fallbackReady = true;
         } catch (_blobErr) {
-          const localScope = {
-            onmessage: null,
-            postMessage: function (payload) {
-              setTimeout(() => handleWorkerMessage({ data: payload }), 0);
-            }
-          };
-          workerFn(localScope);
           worker = {
             postMessage: function (msg) {
-              setTimeout(() => {
-                if (typeof localScope.onmessage === "function") {
-                  localScope.onmessage({ data: msg });
-                }
-              }, 0);
+              handleWorkerMessage({ data: { jobId: msg.jobId, stage: "error", error: "백그라운드 계산을 사용할 수 없습니다. 정적 웹 서버에서 다시 열어 주세요." } });
             }
           };
           fallbackReady = true;
@@ -149,6 +189,9 @@
           worker.postMessage(pending);
         }
       }
+    };
+    script.onerror = () => {
+      if (generation === workerGeneration) handleWorkerMessage({ data: { jobId: activeJobId, stage: "error", error: "계산 엔진을 불러오지 못했습니다." } });
     };
     document.head.appendChild(script);
   }
@@ -292,7 +335,9 @@
   }
 
   function triggerAnalysis(immediate = false) {
-    if (debounceTimer) clearTimeout(debounceTimer);
+    const wasRunning = analysisRunning;
+    cancelAnalysis(false);
+    if (wasRunning) updateAnalysisStatus("stopped", ["입력이 변경되어 이전 계산을 중단했습니다."]);
     const run = () => {
       const parsed = parseIntegerInput(elInput.value);
       if (!parsed.ok) {
@@ -304,8 +349,10 @@
           syncStepperState(null);
           elActiveEntryContent.hidden = true;
           elEmptyStateBox.hidden = false;
+          updateAnalysisStatus("idle", []);
         } else {
           showValidation(parsed.message, false);
+          updateAnalysisStatus("stopped", ["입력 오류로 계산하지 않았습니다."]);
         }
         return;
       }
@@ -317,6 +364,7 @@
           `현재 '양의 정수(ℕ) 모드'에서는 1 이상의 자연수만 다룹니다. ${n === 0n ? "0" : "음의 정수"}의 성질을 보려면 '모든 정수(ℤ) 모드'로 전환하십시오.`,
           true
         );
+        updateAnalysisStatus("stopped", ["정의역에 맞는 정수를 입력해 주세요."]);
         return;
       }
 
@@ -326,9 +374,20 @@
       stopFactorAnimation();
       activeJobId = ++jobCounter;
       activeClickedPropName = null;
+      currentNStr = n.toString();
+      currentGroupsState = { fundamental: [], primeTraits: [], divisorProps: [], algebraic: [], digits: [] };
+      elDisplayNumber.textContent = formatThousands(currentNStr);
+      elDisplayReading.hidden = true;
+      elSecFactorization.hidden = true;
+      elFactorizationPanel.replaceChildren();
+      elAnalysisDetails.open = false;
+      analysisRunning = true;
+      updateAnalysisStatus("running", []);
+      renderPropertyTable(currentGroupsState, false);
 
       const payload = { jobId: activeJobId, rawInput: n.toString() };
       lastDispatchedPayload = payload;
+      initWorker();
       worker.postMessage(payload);
     };
 
@@ -337,11 +396,11 @@
   }
 
   // --- 성질 목록 렌더링 (각 성질 이름 옆에 도출 근거 수식을 항상 함께 표시) ---
-  function renderPropertyTable(groupsState, pendingDeep) {
+  function renderPropertyTable(groupsState) {
     const categories = [
       { label: "기본 분류", items: groupsState.fundamental },
       { label: "소수 성질", items: groupsState.primeTraits },
-      { label: "약수·소인수 성질", items: groupsState.divisorProps, isPending: pendingDeep },
+      { label: "약수·소인수 성질", items: groupsState.divisorProps },
       { label: "거듭제곱·수열 성질", items: groupsState.algebraic },
       { label: "자릿수·이진 성질", items: groupsState.digits }
     ];
@@ -376,18 +435,12 @@
             <dd class="ledger-val">${rows}</dd>
           </div>
         `;
-      } else if (cat.isPending) {
-        html += `
-          <div class="ledger-row">
-            <dt class="ledger-term">${escapeHtml(cat.label)}</dt>
-            <dd class="ledger-val"><span class="muted-note">소인수분해 완료 즉시 판별됩니다…</span></dd>
-          </div>
-        `;
       }
     }
 
     elTableProperties.innerHTML = html;
     elPropertyCountNote.textContent = `(총 ${totalCount}가지 성질 해당)`;
+    updateAnalysisStatus();
   }
 
   // --- Worker 메시지 처리 ---
@@ -396,12 +449,14 @@
     if (jobId !== activeJobId) return;
 
     if (stage === "error") {
+      analysisRunning = false;
+      updateAnalysisStatus("error", [error || "계산 중 오류가 발생했습니다."]);
       showValidation(error, false);
       elDeepLoading.hidden = true;
       return;
     }
 
-    if (stage === "fast") {
+    if (stage === "fast" || stage === "basic") {
       currentNStr = data.nStr;
       elDisplayNumber.textContent = formatThousands(data.nStr);
 
@@ -434,7 +489,7 @@
         if (data.isPrimeAbs) {
           elDeepLoading.hidden = true;
         } else {
-          elDeepLoading.hidden = false;
+          elDeepLoading.hidden = true;
           const absDisp = formatThousands(data.absStr);
           const signPrefix = data.nStr.startsWith("-") ? "−1 × " : "";
           elFactorizationPanel.innerHTML = `
@@ -450,7 +505,7 @@
     } else if (stage === "factor_live") {
       // 거대 합성수 연속 분해 중 실시간 중계
       renderLiveFactorStream(data);
-    } else if (stage === "deep") {
+    } else if (stage === "deep" || stage === "properties") {
       elDeepLoading.hidden = true;
 
       if (currentGroupsState) {
@@ -482,13 +537,17 @@
       }
 
       const absStr = currentNStr.startsWith("-") ? currentNStr.slice(1) : currentNStr;
-      if (absStr !== "0" && absStr !== "1") {
+      if (stage === "deep" && absStr !== "0" && absStr !== "1") {
         startFactorUnfolding({
           nStr: currentNStr,
           canonicalFactorization: data.canonicalFactorization,
           isPrimeAbs: data.isPrimeAbs,
           derivationSteps: data.derivationSteps
         }, false);
+      }
+      if (stage === "deep") {
+        analysisRunning = false;
+        updateAnalysisStatus(data.incompleteReasons && data.incompleteReasons.length ? "partial" : "complete", data.incompleteReasons || []);
       }
     }
   }
@@ -707,6 +766,7 @@
   }
 
   // --- 이벤트 바인딩 ---
+  elStopAnalysis.addEventListener("click", () => cancelAnalysis(true));
   elModeNatural.addEventListener("click", () => setDomainMode("natural"));
   elModeInteger.addEventListener("click", () => setDomainMode("integer"));
 
@@ -782,6 +842,5 @@
   buildGlossaryIndex();
   showGlossaryTerm("sum_of_cubes", "init");
   renderSpecimens();
-  initWorker();
   triggerAnalysis(true);
 })();

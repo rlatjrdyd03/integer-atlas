@@ -2,9 +2,25 @@
 
 function __compendiumWorkerMain(workerScope) {
   let currentJobId = 0;
+  let incompleteReasons = new Set();
+  function noteIncomplete(reason) { incompleteReasons.add(reason); }
+  function collectCoverageNotes(n) {
+    const a = absBig(n), len = a.toString().length;
+    if (n <= 0n) return;
+    const caps = [[5000n, "불가촉수"], [25000n, "울람 수"], [100000n, "행운의 수·묵시록 거듭제곱수"], [10n ** 18n, "고도합성수·초과잉수"], [10n ** 10n, "완전 토션트 수"], [10n ** 12n, "사교수·비토션트 짝수"]];
+    for (const [cap, name] of caps) if (a > cap) noteIncomplete(`${name}: 계산 범위 ${cap} 초과`);
+    const digitCaps = [[13,"두 양의 세제곱수의 합"],[14,"뱀파이어 수"],[22,"디사리움 수"],[25,"리크렐 후보 검사"],[30,"키스 수"],[60,"카프리카 수·절단 소수"],[65,"암스트롱 수"],[100,"순환수·주케르만 수"],[200,"벨 수"],[250,"슈뢰더 수·델라누아 중앙수"],[400,"릴랜드 수·산술수 등"],[2000,"자기동형수"]];
+    for (const [cap, name] of digitCaps) if (len > cap) noteIncomplete(`${name}: ${cap}자리 초과는 미판정`);
+    if (a >= 2n ** 64n) noteIncomplete("큰 수의 소수성은 확률적 검사이며 확정 증명은 아닙니다.");
+  }
 
+  // MessageChannel yields to messages without the background-tab timer delay.
+  const yieldQueue = [];
+  const yieldChannel = typeof MessageChannel !== "undefined" ? new MessageChannel() : null;
+  if (yieldChannel) yieldChannel.port1.onmessage = () => { const resolve = yieldQueue.shift(); if (resolve) resolve(); };
   function yieldSlice() {
-    return new Promise(resolve => setTimeout(resolve, 0));
+    if (!yieldChannel) return new Promise(resolve => setTimeout(resolve, 0));
+    return new Promise(resolve => { yieldQueue.push(resolve); yieldChannel.port2.postMessage(null); });
   }
 
   function absBig(n) {
@@ -358,7 +374,7 @@ function __compendiumWorkerMain(workerScope) {
 
     const stack = [rem];
     while (stack.length > 0) {
-      if (performance.now() > deadline) return { complete: false, factors: [] };
+      if (performance.now() > deadline) { noteIncomplete("보조 소인수분해 시간 제한으로 일부 성질 미판정"); return { complete: false, factors: [] }; }
       const cur = stack.pop();
       if (cur === 1n) continue;
       if (isProbablePrime(cur)) { add(cur); continue; }
@@ -394,7 +410,7 @@ function __compendiumWorkerMain(workerScope) {
         }
         if (g > 1n && g < cur) f = g;
       }
-      if (!f) return { complete: false, factors: [] };
+      if (!f) { noteIncomplete("보조 소인수분해를 완료하지 못한 성질이 있습니다."); return { complete: false, factors: [] }; }
       stack.push(f, cur / f);
     }
     return { complete: true, factors: sortFactors(map) };
@@ -702,7 +718,7 @@ function __compendiumWorkerMain(workerScope) {
   }
 
   // --- 1단계 즉시 성질 및 순수 수식 생성 ---
-  function collectFastProperties(n) {
+  async function collectFastProperties(n, onProgress = () => {}) {
     const absN = absBig(n);
     const isNeg = n < 0n;
     const isZero = n === 0n;
@@ -778,6 +794,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 2) 소수 세부 성질 + 수식
     if (isPos && isPrimeAbs && n <= 10n ** 300n) {
       if (n === 2n) {
@@ -1103,6 +1121,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 직사각수: 4n + 1 = (2k + 1)^2 (k >= 0).
     if (!isNeg && isPerfectSquare(4n * n + 1n)) {
       const k = (isqrt(4n * n + 1n) - 1n) / 2n;
@@ -1125,6 +1145,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 입력 n은 거듭제곱의 값이 아니라 지수이다. 십진 전개를 직접 검사한다.
     if (!isNeg && n <= 100000n) {
       const power = (1n << n).toString();
@@ -1188,6 +1210,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 두 양의 세제곱수의 합 / 택시수
     if (isPos && len <= 13 && n >= 2n) {
       const pairs = [];
@@ -1360,6 +1384,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 주요 수열
     if (!isNeg) {
       if (n === 0n) {
@@ -1802,6 +1828,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 4) 자릿수 및 이진 성질 + 수식
     let digitSum = 0n;
     let digitProd = 1n;
@@ -1857,6 +1885,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 셀프 넘버 (자가수, Self / Colombian Number: m + S_10(m) = n 인 생성자 m 없음)
     if (isPos && len <= 400) {
       const maxDigitSum = BigInt(9 * len);
@@ -2016,6 +2046,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 키스 수 (Keith / Repfigit Number: 자릿수 초기항 k-덧셈 재귀에서 자기 자신 도달)
     if (isPos && len >= 2 && len <= 30) {
       const qTerms = absStr.split("").map(c => BigInt(c));
@@ -2161,7 +2193,7 @@ function __compendiumWorkerMain(workerScope) {
   }
 
   // --- 2단계 완전 소인수분해 완료 후 약수·소인수 성질 + 순수 수식 생성 ---
-  function collectDeepProperties(n, sortedFactors, isPrimeAbs) {
+  async function collectDeepProperties(n, sortedFactors, isPrimeAbs, onProgress = () => {}) {
     const absN = absBig(n);
     const isPos = n > 0n;
     const isZero = n === 0n;
@@ -2245,6 +2277,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    await yieldSlice();
     // 고도합성수 (Highly Composite Number) 및 초과잉수 (Superabundant Number)
     if (isPos && HIGHLY_COMPOSITE_MAP.has(absN.toString())) {
       const hc = HIGHLY_COMPOSITE_MAP.get(absN.toString());
@@ -2266,6 +2300,8 @@ function __compendiumWorkerMain(workerScope) {
       });
     }
 
+    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    await yieldSlice();
     // 불가촉수 (Untouchable Number: ∀m : s(m) ≠ n, n ≤ 5000 정밀 검증)
     if (isPos && absN <= 5000n) {
       if (getUntouchableSet().has(Number(absN))) {
@@ -2351,6 +2387,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    await yieldSlice();
     // 진약수 목록 생성 (반완전수·기묘한 수·뱀파이어 수·덧셈 체인용, 약수 1024개 이하일 때)
     let allDivisors = null;
     if (isPos && divCount <= 1024n && absN.toString().length <= 18) {
@@ -2368,6 +2406,8 @@ function __compendiumWorkerMain(workerScope) {
       allDivisors = divs;
     }
 
+    if (isPos && !allDivisors) noteIncomplete("약수 목록 생성 한도로 일부 약수 기반 성질 미판정");
+    if (isPos && computeExactSum && divSum > 2n * absN && !isPractical && (!allDivisors || allDivisors.length > 72 || absN > 100000000n)) noteIncomplete("반완전수·기묘한 수 부분합 탐색 범위 초과");
     let properSumChain = null;
     if (allDivisors && allDivisors.length <= 12) {
       properSumChain = allDivisors.slice(0, -1).map(d => fmtBig(d)).join(" + ");
@@ -2420,7 +2460,7 @@ function __compendiumWorkerMain(workerScope) {
           function subsetDfs(idx, rem, picked) {
             if (rem === 0n) { chosen = picked.slice(); return true; }
             if (idx >= mLen || rem < 0n || rem > descSuffix[idx]) return false;
-            if (++nodes > 120000) { exhausted = false; return false; }
+            if (++nodes > 120000) { noteIncomplete("반완전수·기묘한 수 부분합 탐색 한도 도달"); exhausted = false; return false; }
             picked.push(desc[idx]);
             if (subsetDfs(idx + 1, rem - desc[idx], picked)) return true;
             picked.pop();
@@ -2685,6 +2725,8 @@ function __compendiumWorkerMain(workerScope) {
       });
     }
 
+    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    await yieldSlice();
     // 비토션트 짝수 (Even Nontotient: 짝수이면서 φ(m) = n 인 해 m 이 전혀 존재하지 않는 수)
     if (isPos && (absN & 1n) === 0n && allDivisors && absN <= 10n ** 12n) {
       if (!hasTotientSolution(absN, allDivisors)) {
@@ -2724,6 +2766,8 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    await yieldSlice();
     // 뱀파이어 수 (Vampire Number: 짝수 자리 합성수의 약수 송곳니 탐색)
     const decLen = absN.toString().length;
     if (isPos && !isPrimeAbs && decLen >= 4 && decLen % 2 === 0 && decLen <= 14 && allDivisors) {
@@ -2796,6 +2840,7 @@ function __compendiumWorkerMain(workerScope) {
   workerScope.onmessage = async function (e) {
     const { jobId, rawInput } = e.data;
     currentJobId = jobId;
+    incompleteReasons = new Set();
     const t0 = performance.now();
 
     try {
@@ -2803,7 +2848,18 @@ function __compendiumWorkerMain(workerScope) {
       const absN = absBig(n);
       const isNeg = n < 0n;
 
-      const fastRes = collectFastProperties(n);
+      const fundamental = [
+        { name: n > 0n ? "양의 정수 (자연수)" : n < 0n ? "음의 정수" : "영 (Zero)", term: "sign", formula: n > 0n ? "n > 0" : n < 0n ? "n < 0" : "n = 0" },
+        { name: (absN & 1n) === 0n ? "짝수" : "홀수", term: "parity", formula: (absN & 1n) === 0n ? "n ≡ 0 (mod 2)" : "n ≡ 1 (mod 2)" }
+      ];
+      const publishFast = (result, stage = "fast") => {
+        if (jobId !== currentJobId) return;
+        workerScope.postMessage({ jobId, stage, data: { nStr: n.toString(), absStr: absN.toString(), koreanReading: formatKoreanReading(n), isPrimeAbs: result.isPrimeAbs, groups: result.groups } });
+      };
+      publishFast({ groups: { fundamental, primeTraits: [], algebraic: [], digits: [] } }, "basic");
+      await yieldSlice();
+      const fastRes = await collectFastProperties(n, publishFast);
+      collectCoverageNotes(n);
       if (jobId !== currentJobId) return;
 
       workerScope.postMessage({
@@ -2840,7 +2896,10 @@ function __compendiumWorkerMain(workerScope) {
 
       if (jobId !== currentJobId) return;
 
-      const deepProps = collectDeepProperties(n, sortedFactors, fastRes.isPrimeAbs);
+      const deepProps = await collectDeepProperties(n, sortedFactors, fastRes.isPrimeAbs, properties => {
+        if (jobId === currentJobId) workerScope.postMessage({ jobId, stage: "properties", data: properties });
+      });
+      if (jobId !== currentJobId) return;
       const derivationSteps = buildFullDerivationSteps(absN, isNeg, sortedFactors, fastRes.isPrimeAbs);
 
       let canonicalFactorization = "";
@@ -2861,7 +2920,8 @@ function __compendiumWorkerMain(workerScope) {
           derivationSteps,
           divisorProps: deepProps.divisorProps,
           extraAlgebraic: deepProps.extraAlgebraic,
-          extraDigits: deepProps.extraDigits
+          extraDigits: deepProps.extraDigits,
+          incompleteReasons: [...incompleteReasons]
         }
       });
     } catch (err) {

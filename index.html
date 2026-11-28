@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=progressive-1" />
 </head>
 <body>
   <div class="page-frame">
@@ -91,8 +91,16 @@
             <span class="property-count-note" id="propertyCountNote"></span>
             <span class="section-latin">Proprietates Numeri</span>
           </div>
+          <div class="analysis-status-bar">
+            <p id="analysisStatus" role="status" aria-live="polite">성질 분석 중…</p>
+            <button type="button" class="text-action-btn" id="stopAnalysisBtn">계산 중단</button>
+          </div>
+          <details id="analysisDetails" hidden>
+            <summary>미판정 안내 보기</summary>
+            <ul id="analysisReasons"></ul>
+          </details>
           <dl class="ledger-table" id="tableProperties"></dl>
-          <p class="muted-note">추가 성질 판정 범위: 릴랜드 수·산술수는 400자리 이하, 묵시록 거듭제곱수는 지수 n ≤ 100,000. 범위 밖은 미판정이며, 목록에 없다는 것이 성질의 부재를 뜻하지는 않습니다.</p>
+          <p class="muted-note">지원하는 검사에서 확인된 성질만 표시합니다. 일부 성질은 탐색 범위나 항 개수에 제한이 있으므로 목록에 없다고 해당하지 않는 것은 아닙니다.</p>
         </section>
 
         <!-- § 2. 단계별 연속 소인수분해 (|n| ≥ 2 일 때 표시, 끊김 없이 끝까지 수행) -->
@@ -147,7 +155,7 @@
     </aside>
   </div>
 
-  <script src="glossary.js?v=properties-10"></script>
-  <script src="app.js?v=properties-10"></script>
+  <script src="glossary.js?v=progressive-1"></script>
+  <script src="app.js?v=progressive-1"></script>
 </body>
 </html>

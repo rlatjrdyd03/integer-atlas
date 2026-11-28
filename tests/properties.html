@@ -37,14 +37,20 @@ async function runChecks() {
   let jobId = 0, assertions = 0;
   function classify(n) {
     return new Promise((resolve, reject) => {
-      let fast = [];
+      let fast = [], firstStage = null, sawProgress = false;
       const timer = setTimeout(() => reject(Error(`timeout: ${n}`)), 10000);
       worker.onerror = e => { clearTimeout(timer); reject(Error(e.message)); };
       worker.onmessage = ({data}) => {
+        if (firstStage === null) firstStage = data.stage;
+        if (data.stage === "properties") sawProgress = true;
         if (data.stage === "error") { clearTimeout(timer); reject(Error(data.error)); }
         if (data.stage === "fast") fast = Object.values(data.data.groups).flat();
         if (data.stage === "deep") {
           clearTimeout(timer);
+          if (firstStage !== "basic" || (Math.abs(n) >= 2 && !sawProgress)) {
+            reject(Error(`단계별 결과 누락: ${n}`));
+            return;
+          }
           resolve([...fast, ...data.data.divisorProps, ...data.data.extraAlgebraic, ...data.data.extraDigits]);
         }
       };
