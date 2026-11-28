@@ -440,7 +440,8 @@
     const row = (p, nested = false) => {
       const cls = "prop-entry-btn" + (p.highlight ? " is-notable" : "") + (activeClickedPropName === p.name ? " active-term" : "");
       const proof = (nested ? [] : p.proofs || []).map(e => `${e.conditional ? "조건을 만족해 함께 성립" : "포함 관계"}: ${e.note}`).join(" · ");
-      const paths = nested ? (p.inclusionPaths || []).map(path => `<span class="property-inclusion-path">${path.map(step => escapeHtml(step.name)).join(' → ')}</span>`).join("") : "";
+      const shortestPath = nested ? (p.inclusionPaths || []).reduce((best, path) => !best || path.length < best.length ? path : best, null) : null;
+      const paths = shortestPath ? `<span class="property-inclusion-path">${shortestPath.map(step => escapeHtml(step.name)).join(' → ')}</span>` : "";
       return `<div class="prop-formula-item${nested ? " ancestor-item" : ""}" data-property-id="${escapeHtml(p.propertyId)}">
         ${paths}
         <button type="button" class="${cls}" data-term="${escapeHtml(p.term || p.propertyId)}" data-prop-name="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button>
