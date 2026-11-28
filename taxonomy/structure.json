@@ -477,168 +477,192 @@
       "to_id": "prime_power",
       "proof_basis": "definition",
       "proof_note": "e=1",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "prime",
       "to_id": "unusual",
       "proof_basis": "definition",
       "proof_note": "P=n>1이므로 P^2>n",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "prime",
       "to_id": "cyclic_order",
       "proof_basis": "theorem",
       "proof_note": "phi(p)=p-1이므로 gcd(p,p-1)=1",
-      "source": "https://oeis.org/A397387"
+      "source": "https://oeis.org/A397387",
+      "display_relation": "validation_only"
     },
     {
       "from_id": "prime",
       "to_id": "equidigital",
       "proof_basis": "theorem",
       "proof_note": "표준 분해 표기가 p 자신이며 지수 1은 생략",
-      "source": "https://t5k.org/glossary/page.php?sort=EconomicalNumber"
+      "source": "https://t5k.org/glossary/page.php?sort=EconomicalNumber",
+      "display_relation": "validation_only"
     },
     {
       "from_id": "prime",
       "to_id": "deficient",
       "proof_basis": "definition",
       "proof_note": "sigma(p)=p+1<2p",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "prime",
       "to_id": "squarefree",
       "proof_basis": "definition",
       "proof_note": "소인수 p의 지수가 1",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "composite_prime_power",
       "to_id": "prime_power",
       "proof_basis": "definition",
       "proof_note": "e>=2는 e>=1의 부분집합",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "composite_prime_power",
       "to_id": "composite",
       "proof_basis": "definition",
       "proof_note": "p^e의 e>=2",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "composite_prime_power",
       "to_id": "powerful",
       "proof_basis": "definition",
       "proof_note": "유일한 소인수의 지수가 2 이상",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "composite_prime_power",
       "to_id": "perfect_power",
       "proof_basis": "definition",
       "proof_note": "밑 p>=2, 지수 e>=2",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "prime_power",
       "to_id": "deficient",
       "proof_basis": "definition",
       "proof_note": "sigma(p^e)/p^e=sum(p^-j,j=0..e)<p/(p-1)<=2",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "brilliant",
       "to_id": "semiprime",
       "proof_basis": "definition",
       "proof_note": "p*q이므로 Omega=2",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "semiprime",
       "to_id": "composite",
       "proof_basis": "definition",
       "proof_note": "중복을 포함해 소인수가 2개",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "cyclic_order",
       "to_id": "squarefree",
       "proof_basis": "theorem",
       "proof_note": "p^2|n이면 p|phi(n)이므로 gcd(n,phi(n))>1",
-      "source": "https://oeis.org/A397387"
+      "source": "https://oeis.org/A397387",
+      "display_relation": "validation_only"
     },
     {
       "from_id": "weak_prime",
       "to_id": "prime",
       "proof_basis": "definition",
       "proof_note": "정의에 소수 조건 포함",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "pierpont_prime",
       "to_id": "prime",
       "proof_basis": "definition",
       "proof_note": "정의에 소수 조건 포함",
-      "source": null
+      "source": null,
+      "display_relation": "special_case"
     },
     {
       "from_id": "perfect",
       "to_id": "hyperperfect",
       "proof_basis": "theorem",
       "proof_note": "k=1을 대입",
-      "source": "https://oeis.org/A034897"
+      "source": "https://oeis.org/A034897",
+      "display_relation": "special_case"
     },
     {
       "from_id": "unitary_abundant",
       "to_id": "abundant",
       "proof_basis": "definition",
       "proof_note": "sigma(n)>=sigma_star(n)>2n",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "abundant",
       "to_id": "composite",
       "proof_basis": "definition",
       "proof_note": "소수와 1은 부족수",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "deficient",
       "to_id": "unitary_deficient",
       "proof_basis": "definition",
       "proof_note": "sigma_star(n)<=sigma(n)<2n",
-      "source": null
+      "source": null,
+      "display_relation": "validation_only"
     },
     {
       "from_id": "two_squares",
       "to_id": "three_squares",
       "proof_basis": "theorem",
       "proof_note": "세 번째 제곱을 0으로 둠",
-      "source": "https://oeis.org/A000378"
+      "source": "https://oeis.org/A000378",
+      "display_relation": "special_case"
     },
     {
       "from_id": "rhonda",
       "to_id": "composite",
       "proof_basis": "theorem",
       "proof_note": "소수이면 자릿수 곱<=n<10n이므로 조건 불가능",
-      "source": "https://oeis.org/A099542"
+      "source": "https://oeis.org/A099542",
+      "display_relation": "validation_only"
     },
     {
       "from_id": "frugal",
       "to_id": "composite",
       "proof_basis": "theorem",
       "proof_note": "1과 소수는 등자릿수",
-      "source": "https://t5k.org/glossary/page.php?sort=EconomicalNumber"
+      "source": "https://t5k.org/glossary/page.php?sort=EconomicalNumber",
+      "display_relation": "validation_only"
     },
     {
       "from_id": "extravagant",
       "to_id": "composite",
       "proof_basis": "theorem",
       "proof_note": "1과 소수는 등자릿수",
-      "source": "https://t5k.org/glossary/page.php?sort=EconomicalNumber"
+      "source": "https://t5k.org/glossary/page.php?sort=EconomicalNumber",
+      "display_relation": "validation_only"
     }
   ],
   "conditional_rules": [
@@ -659,7 +683,8 @@
       ],
       "proof_note": "sigma(n)=2n",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "special_case"
     },
     {
       "id": "hyper_k2plus",
@@ -678,7 +703,8 @@
       ],
       "proof_note": "s(n)=1+(n-1)/k<n",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "validation_only"
     },
     {
       "id": "prime_power_e1",
@@ -697,7 +723,8 @@
       ],
       "proof_note": "n=p",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "special_case"
     },
     {
       "id": "prime_power_e2plus",
@@ -716,7 +743,8 @@
       ],
       "proof_note": "n=p^e, e>=2",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "special_case"
     },
     {
       "id": "brilliant_distinct",
@@ -738,7 +766,8 @@
       ],
       "proof_note": "p<q이면 q^2>pq; 서로 다른 소인수의 지수는 1",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "validation_only"
     },
     {
       "id": "brilliant_equal",
@@ -759,7 +788,8 @@
       ],
       "proof_note": "n=p^2",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "special_case"
     },
     {
       "id": "central_positive_index",
@@ -778,7 +808,8 @@
       ],
       "proof_note": "C(2j,j)=2*C(2j-1,j-1)",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "validation_only"
     },
     {
       "id": "central_composite",
@@ -797,7 +828,8 @@
       ],
       "proof_note": "2보다 큰 짝수",
       "fold_parent": false,
-      "requires_confidence": "proven"
+      "requires_confidence": "proven",
+      "display_relation": "validation_only"
     }
   ],
   "exact_one_groups": [
@@ -901,7 +933,7 @@
   ],
   "presentation": {
     "default": "show proven true nodes that have no proven true strict descendant; fold their confirmed ancestors",
-    "folding_graph": "unconditional_implications only",
+    "folding_graph": "unconditional_implications with display_relation=special_case only",
     "conditional_conclusions": "show as conditionally established; do not fold solely on this rule",
     "shared_ancestors": "deduplicate in total counts; retain all proof paths",
     "counts": [
@@ -909,7 +941,8 @@
       "unique_confirmed_count"
     ],
     "unknown": "one global analysis status; unknown is not false",
-    "probable": "separate tentative label; never hide confirmed parents based on tentative results"
+    "probable": "separate tentative label; never hide confirmed parents based on tentative results",
+    "display_policy": "Explicit allowlist of direct definitional special cases; all other implications remain internal validation rules, with results shown independently."
   },
   "sources": {
     "cyclic_order": "https://oeis.org/A397387",

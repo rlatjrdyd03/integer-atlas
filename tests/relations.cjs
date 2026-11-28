@@ -43,17 +43,25 @@ async function run() {
       assert(ancestor.inclusionPaths.length > 0, 'Ancestor has no explanation path');
       for (const route of ancestor.inclusionPaths) {
         assert(route[0].id === owner.propertyId && route.at(-1).id === ancestor.propertyId, 'Path belongs to another representative');
-        for (let i = 1; i < route.length; i++) assert(browser.window.IntegerRelations.schema.unconditional_implications.some(e => e.from_id === route[i-1].id && e.to_id === route[i].id), 'Path contains an unproven or conditional edge');
+        for (let i = 1; i < route.length; i++) assert(browser.window.IntegerRelations.schema.unconditional_implications.some(e => e.from_id === route[i-1].id && e.to_id === route[i].id && e.display_relation === 'special_case'), 'Path contains an edge outside the definitional allowlist');
       }
     }
     checks += 2;
   }
   let view = project({}, {prime: direct()}, '13');
-  assert(view.representatives.length === 1 && view.representatives[0].propertyId === 'prime', 'Only prime should represent its parents');
+  const primeNode = view.representatives.find(p => p.propertyId === 'prime');
+  assert(primeNode && primeNode.ancestors.length === 1 && primeNode.ancestors[0].propertyId === 'prime_power', 'Prime should fold only its definitional parent');
   assert(view.all.filter(p => p.propertyId === 'squarefree').length === 1, 'Diamond ancestor counted twice');
-  const squarefreePaths = view.representatives[0].ancestors.find(p => p.propertyId === 'squarefree').inclusionPaths;
-  assert(squarefreePaths.some(p => p.map(s => s.id).join('/') === 'prime/squarefree') && squarefreePaths.some(p => p.map(s => s.id).join('/') === 'prime/cyclic_order/squarefree'), 'Alternative inclusion paths lost');
-  assert(view.representatives[0].ancestors.some(p => p.propertyId === 'unitary_deficient'), 'Transitive ancestor missing');
+  for (const id of ['deficient', 'unitary_deficient', 'equidigital', 'unusual', 'cyclic_order', 'squarefree']) assert(view.representatives.some(p => p.propertyId === id), `Distant property ${id} should remain independent`);
+  assert(view.results.deficient.state === 'true', 'Internal validation inference was removed');
+  view = project({}, {weak_prime: direct()}, '3797');
+  const weakNode = view.representatives.find(p => p.propertyId === 'weak_prime');
+  assert(weakNode.ancestors.map(p => p.propertyId).sort().join('/') === 'prime/prime_power', 'Weak prime has distant ancestors');
+  assert(weakNode.ancestors.find(p => p.propertyId === 'prime_power').inclusionPaths[0].map(p => p.id).join('/') === 'weak_prime/prime/prime_power', 'Definitional transitive path missing');
+  view = project({}, {perfect: direct()}, '6');
+  assert(view.representatives.find(p => p.propertyId === 'perfect').ancestors.some(p => p.propertyId === 'hyperperfect'), 'Perfect/Hyperperfect special case lost');
+  view = project({}, {deficient: direct()}, '13');
+  assert(view.representatives.find(p => p.propertyId === 'deficient').ancestors.length === 0 && view.representatives.some(p => p.propertyId === 'unitary_deficient'), 'Divisor-sum inequality still folds results');
   view = project({}, {prime: direct('unknown'), prime_power: direct()}, '13');
   assert(view.representatives.some(p => p.propertyId === 'prime_power'), 'Unknown child folded parent');
   view = project({}, {prime: direct('true', 'probable'), prime_power: direct()}, '13');

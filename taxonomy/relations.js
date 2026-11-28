@@ -3,6 +3,7 @@
   'use strict';
   const schema = root.INTEGER_TAXONOMY_DATA;
   const definitions = new Map(schema.properties.map(p => [p.id, p]));
+  const displayEdges = schema.unconditional_implications.filter(edge => edge.display_relation === 'special_case');
   const aliases = {
     '소수': 'prime', '합성수': 'composite', '반소수': 'semiprime',
     '강력한 수': 'powerful', '제곱 인자 없는 수': 'squarefree',
@@ -49,14 +50,14 @@
     const proofs = new Map();
     while (changed) {
       changed = false;
-      const apply = (id, premises, note, conditional) => {
+      const apply = (id, premises, note, conditional, displayRelation) => {
         if (results[id]?.state === 'false' && results[id]?.confidence === 'proven') {
           const message = `${definitions.get(id).label}: 직접 판정과 관계 추론이 충돌했습니다.`;
           if (!conflicts.includes(message)) conflicts.push(message);
           return;
         }
         if (!proofs.has(id)) proofs.set(id, []);
-        const evidence = { premises, note, conditional };
+        const evidence = { premises, note, conditional, displayRelation };
         if (!proofs.get(id).some(p => JSON.stringify(p) === JSON.stringify(evidence))) proofs.get(id).push(evidence);
         if (trueProven(id)) return;
         // Probable false is not a proven contradiction; retain its evidence.
@@ -66,12 +67,12 @@
         changed = true;
       };
       for (const edge of schema.unconditional_implications) {
-        if (trueProven(edge.from_id)) apply(edge.to_id, [edge.from_id], edge.proof_note, false);
+        if (trueProven(edge.from_id)) apply(edge.to_id, [edge.from_id], edge.proof_note, false, edge.display_relation);
       }
       for (const rule of schema.conditional_rules) {
         if (!rule.if_all.every(trueProven)) continue;
         const facts = Object.assign({}, ...rule.if_all.map(id => results[id].facts || {}));
-        if (rule.when.every(c => test(c, facts))) for (const id of rule.then_all) apply(id, rule.if_all, rule.proof_note, true);
+        if (rule.when.every(c => test(c, facts))) for (const id of rule.then_all) apply(id, rule.if_all, rule.proof_note, true, rule.display_relation);
       }
     }
     for (const group of [...schema.exact_one_groups, ...schema.disjoint_pairs]) {
@@ -80,7 +81,7 @@
     const ancestors = id => {
       const found = new Set();
       const walk = child => {
-        for (const e of schema.unconditional_implications) if (e.from_id === child && trueProven(e.to_id) && !found.has(e.to_id)) { found.add(e.to_id); walk(e.to_id); }
+        for (const e of displayEdges) if (e.from_id === child && trueProven(e.to_id) && !found.has(e.to_id)) { found.add(e.to_id); walk(e.to_id); }
       };
       walk(id);
       return found;
@@ -99,7 +100,7 @@
       const paths = new Map();
       const walkPaths = path => {
         const child = path[path.length - 1];
-        for (const edge of schema.unconditional_implications) {
+        for (const edge of displayEdges) {
           if (edge.from_id !== child || !trueProven(edge.to_id) || path.includes(edge.to_id)) continue;
           const next = [...path, edge.to_id];
           if (!paths.has(edge.to_id)) paths.set(edge.to_id, []);
