@@ -932,6 +932,7 @@
     }
   ],
   "presentation": {
+    "basic_property_ids": ["prime", "composite"],
     "default": "show proven true nodes that have no proven true strict descendant; fold their confirmed ancestors",
     "folding_graph": "unconditional_implications with display_relation=special_case only",
     "conditional_conclusions": "show as conditionally established; do not fold solely on this rule",

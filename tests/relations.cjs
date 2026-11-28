@@ -56,8 +56,14 @@ async function run() {
   assert(view.results.deficient.state === 'true', 'Internal validation inference was removed');
   view = project({}, {weak_prime: direct()}, '3797');
   const weakNode = view.representatives.find(p => p.propertyId === 'weak_prime');
-  assert(weakNode.ancestors.map(p => p.propertyId).sort().join('/') === 'prime/prime_power', 'Weak prime has distant ancestors');
+  assert(weakNode.ancestors.map(p => p.propertyId).join('/') === 'prime_power', 'Basic prime should not be duplicated in ancestor list');
+  assert(view.representatives.some(p => p.propertyId === 'prime' && p.category === 'fundamental'), 'Basic prime must remain visible');
   assert(weakNode.ancestors.find(p => p.propertyId === 'prime_power').inclusionPaths[0].map(p => p.id).join('/') === 'weak_prime/prime/prime_power', 'Definitional transitive path missing');
+  view = project({}, {brilliant: direct()}, '21');
+  assert(view.representatives.some(p => p.propertyId === 'composite' && p.category === 'fundamental'), 'Basic composite must remain visible');
+  assert(!view.representatives.find(p => p.propertyId === 'brilliant').ancestors.some(p => p.propertyId === 'composite'), 'Basic composite duplicated in ancestor list');
+  view = project({}, {semiprime: direct()}, '15');
+  assert(view.representatives.find(p => p.propertyId === 'semiprime').ancestors.length === 0, 'Empty ancestor list must stay empty after excluding basic properties');
   view = project({}, {perfect: direct()}, '6');
   assert(view.representatives.find(p => p.propertyId === 'perfect').ancestors.some(p => p.propertyId === 'hyperperfect'), 'Perfect/Hyperperfect special case lost');
   view = project({}, {deficient: direct()}, '13');

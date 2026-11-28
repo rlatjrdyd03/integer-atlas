@@ -17,12 +17,20 @@
   --font-mono: "IBM Plex Mono", Consolas, monospace;
 }
 
-.property-ancestors { grid-column: 1 / -1; min-width: 0; margin: .25rem 0 .5rem; color: var(--ink-secondary); font-size: .9rem; }
-.property-ancestors summary { cursor: pointer; padding: .35rem 0; }
-.property-ancestors .ancestor-item { padding-left: 1rem; border-left: 2px solid var(--rule-light); margin: .5rem 0; }
+.ancestor-open-btn { grid-column: 1 / -1; justify-self: start; text-align: left; padding: .4rem 0; }
+.ancestor-dialog .ancestor-item { padding-left: 1rem; border-left: 2px solid var(--rule-light); margin: .75rem 0; }
 .property-proof { grid-column: 1 / -1; min-width: 0; display: block; color: var(--ink-secondary); font-size: .875rem; overflow-wrap: anywhere; }
 .property-probable { grid-column: 1 / -1; color: var(--rubric-red); font-size: .875rem; }
 .property-inclusion-path { grid-column: 1 / -1; min-width: 0; color: var(--slate-ink); font-size: .875rem; overflow-wrap: anywhere; }
+html { scrollbar-gutter: stable; }
+html.ancestor-dialog-open { overflow: hidden; }
+.ancestor-dialog { width: min(720px, calc(100vw - 2rem)); max-height: 75vh; max-height: 75dvh; padding: 0; border: 1px solid var(--rule-heavy); background: var(--paper-elevated); color: var(--ink-primary); }
+.ancestor-dialog[open] { display: flex; flex-direction: column; }
+.ancestor-dialog::backdrop { background: rgba(25, 24, 22, .35); }
+.ancestor-dialog-head { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 1rem; padding: .75rem 1rem; border-bottom: 1px solid var(--rule-light); }
+.ancestor-dialog-head h2 { margin: 0; font-size: 1rem; }
+.ancestor-dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .5rem 1rem 1rem; }
+.site-footnote { margin-top: 2rem; padding: 1rem 0; border-top: 1px solid var(--rule-light); }
 
 *,
 *::before,
@@ -399,12 +407,6 @@ body {
   font-weight: 700;
 }
 
-.property-count-note {
-  font-family: var(--font-serif);
-  font-size: 0.82rem;
-  color: var(--ink-muted);
-}
-
 .section-latin {
   font-family: var(--font-latin);
   font-style: italic;
@@ -473,7 +475,7 @@ body {
     grid-template-columns: minmax(125px, max-content) minmax(0, 1fr);
     gap: 0.65rem;
   }
-  .property-ancestors .ancestor-item {
+  .ancestor-dialog .ancestor-item {
     grid-template-columns: minmax(0, 1fr);
     gap: .35rem;
   }

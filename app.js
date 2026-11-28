@@ -60,7 +60,7 @@
   let latestProjection = null;
   let mobileGlossarySelection = null;
   let relationConflicts = [];
-  const expandedAncestors = new Set();
+  let ancestorOwnerId = null;
   let currentNStr = "1729";
 
   // DOM 참조
@@ -76,7 +76,6 @@
 
   const elDisplayNumber = document.getElementById("displayNumber");
   const elDisplayReading = document.getElementById("displayReading");
-  const elPropertyCountNote = document.getElementById("propertyCountNote");
   const elTableProperties = document.getElementById("tableProperties");
   const elSecFactorization = document.getElementById("secFactorization");
   const elFactorizationPanel = document.getElementById("factorizationPanel");
@@ -92,6 +91,9 @@
   const elStopAnalysis = document.getElementById("stopAnalysisBtn");
   const elAnalysisDetails = document.getElementById("analysisDetails");
   const elAnalysisReasons = document.getElementById("analysisReasons");
+  const elAncestorDialog = document.getElementById("ancestorDialog");
+  const elAncestorDialogTitle = document.getElementById("ancestorDialogTitle");
+  const elAncestorDialogBody = document.getElementById("ancestorDialogBody");
 
   function updateAnalysisStatus(outcome = analysisOutcome, reasons = analysisReasons) {
     analysisOutcome = outcome;
@@ -345,6 +347,7 @@
 
   function triggerAnalysis(immediate = false) {
     closeMobileGlossary();
+    if (elAncestorDialog.open) elAncestorDialog.close();
     const wasRunning = analysisRunning;
     cancelAnalysis(false);
     if (wasRunning) updateAnalysisStatus("stopped", ["입력이 변경되어 이전 계산을 중단했습니다."]);
@@ -389,7 +392,6 @@
       currentRelationResults = {};
       latestProjection = null;
       relationConflicts = [];
-      expandedAncestors.clear();
       currentGroupsState = { fundamental: [], primeTraits: [], divisorProps: [], algebraic: [], digits: [] };
       elDisplayNumber.textContent = formatThousands(currentNStr);
       elDisplayReading.hidden = true;
@@ -417,13 +419,35 @@
   }
 
   // --- 성질 목록 렌더링 (각 성질 이름 옆에 도출 근거 수식을 항상 함께 표시) ---
-  elTableProperties.addEventListener("toggle", event => {
-    const owner = event.target.dataset.owner;
-    if (owner) {
-      if (event.target.open) expandedAncestors.add(owner);
-      else expandedAncestors.delete(owner);
+  elTableProperties.addEventListener("click", event => {
+    const trigger = event.target.closest("[data-ancestor-owner]");
+    if (!trigger) return;
+    const property = latestProjection?.representatives.find(p => p.propertyId === trigger.dataset.ancestorOwner);
+    if (!property) return;
+    closeMobileGlossary();
+    ancestorOwnerId = property.propertyId;
+    elAncestorDialogTitle.textContent = `${property.name}의 상위 성질`;
+    elAncestorDialogBody.innerHTML = property.ancestors.map(p => renderPropertyRow(p, true)).join("");
+    document.documentElement.classList.add("ancestor-dialog-open");
+    elAncestorDialog.showModal();
+  });
+  document.getElementById("closeAncestorDialogBtn").addEventListener("click", () => elAncestorDialog.close());
+  elAncestorDialog.addEventListener("close", () => {
+    document.documentElement.classList.remove("ancestor-dialog-open");
+    const trigger = [...elTableProperties.querySelectorAll("[data-ancestor-owner]")].find(button => button.dataset.ancestorOwner === ancestorOwnerId);
+    if (trigger) trigger.focus({ preventScroll: true });
+    ancestorOwnerId = null;
+    elAncestorDialogBody.replaceChildren();
+  });
+  elAncestorDialog.addEventListener("click", event => {
+    if (event.target.closest("[data-term]")) {
+      // Let the existing glossary click handler show the selected definition.
+      elAncestorDialog.close();
+      return;
     }
-  }, true);
+    const box = elAncestorDialog.getBoundingClientRect();
+    if (event.target === elAncestorDialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) elAncestorDialog.close();
+  });
 
   function renderPropertyTable(groupsState) {
     const view = window.IntegerRelations.project(groupsState, currentRelationResults, currentNStr);
@@ -431,9 +455,19 @@
     relationConflicts = view.conflicts;
     const items = view.representatives;
     const categories = new Map();
-    const row = (p, nested = false) => {
+    for (const p of items) {
+      const category = p.category === "fundamental" || p.confidence === "proven" ? p.category : "probable";
+      if (!categories.has(category)) categories.set(category, []);
+      categories.get(category).push(p);
+    }
+    elTableProperties.innerHTML = [...categories].map(([category, props]) => `<div class="ledger-row"><dt class="ledger-term">${escapeHtml(category === "probable" ? "잠정 성질" : view.categoryLabels[category] || "기타 성질")}</dt><dd class="ledger-val">${props.map(p => renderPropertyRow(p)).join("")}</dd></div>`).join("");
+    syncGlossaryButtons();
+    updateAnalysisStatus();
+  }
+
+  function renderPropertyRow(p, nested = false) {
       const cls = "prop-entry-btn" + (p.highlight ? " is-notable" : "") + (activeClickedPropName === p.name ? " active-term" : "");
-      const proof = (nested ? [] : p.proofs || []).filter(e => e.displayRelation === "special_case").map(e => `${e.conditional ? "조건을 만족해 함께 성립" : "포함 관계"}: ${e.note}`).join(" · ");
+      const proof = (nested || p.category === "fundamental" ? [] : p.proofs || []).filter(e => e.displayRelation === "special_case").map(e => `${e.conditional ? "조건을 만족해 함께 성립" : "포함 관계"}: ${e.note}`).join(" · ");
       const shortestPath = nested ? (p.inclusionPaths || []).reduce((best, path) => !best || path.length < best.length ? path : best, null) : null;
       const paths = shortestPath ? `<span class="property-inclusion-path">${shortestPath.map(step => escapeHtml(step.name)).join(' → ')}</span>` : "";
       return `<div class="prop-formula-item${nested ? " ancestor-item" : ""}" data-property-id="${escapeHtml(p.propertyId)}">
@@ -442,19 +476,8 @@
         ${p.confidence !== "proven" ? '<span class="property-probable">잠정 · 소수성 미증명</span>' : ""}
         ${p.formula ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>` : ""}
         ${proof ? `<span class="property-proof">${escapeHtml(proof)}</span>` : ""}
-        ${!nested && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</summary>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
+        ${!nested && p.ancestors.length ? `<button type="button" class="text-action-btn ancestor-open-btn" data-ancestor-owner="${escapeHtml(p.propertyId)}" aria-haspopup="dialog" aria-controls="ancestorDialog">${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</button>` : ""}
       </div>`;
-    };
-    for (const p of items) {
-      const category = p.confidence === "proven" ? p.category : "probable";
-      if (!categories.has(category)) categories.set(category, []);
-      categories.get(category).push(p);
-    }
-    elTableProperties.innerHTML = [...categories].map(([category, props]) => `<div class="ledger-row"><dt class="ledger-term">${escapeHtml(category === "probable" ? "잠정 성질" : view.categoryLabels[category] || "기타 성질")}</dt><dd class="ledger-val">${props.map(p => row(p)).join("")}</dd></div>`).join("");
-    syncGlossaryButtons();
-    const mainCount = view.representatives.filter(p => p.confidence === "proven").length;
-    elPropertyCountNote.textContent = `(대표 ${mainCount}개 · 전체 확정 ${view.confirmedCount}개${view.probableCount ? ` · 잠정 ${view.probableCount}개` : ""})`;
-    updateAnalysisStatus();
   }
 
   // --- Worker 메시지 처리 ---

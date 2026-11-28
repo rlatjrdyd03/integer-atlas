@@ -3,6 +3,7 @@
   'use strict';
   const schema = root.INTEGER_TAXONOMY_DATA;
   const definitions = new Map(schema.properties.map(p => [p.id, p]));
+  const basicProperties = new Set(schema.presentation.basic_property_ids || []);
   const displayEdges = schema.unconditional_implications.filter(edge => edge.display_relation === 'special_case');
   const aliases = {
     '소수': 'prime', '합성수': 'composite', '반소수': 'semiprime',
@@ -43,7 +44,7 @@
       results[id] = { ...value };
       if (value.state !== 'true') continue;
       const def = definitions.get(id);
-      nodes.set(id, { propertyId: id, name: def.label, term: id, formula: id === 'two_squares' && legacyEvidence.get(id) || value.formula || def.definition, category: def.category, confidence: value.confidence, evidence: value.evidence, facts: value.facts, ancestors: [] });
+      nodes.set(id, { propertyId: id, name: def.label, term: id, formula: id === 'two_squares' && legacyEvidence.get(id) || value.formula || def.definition, category: basicProperties.has(id) ? 'fundamental' : def.category, confidence: value.confidence, evidence: value.evidence, facts: value.facts, ancestors: [] });
     }
     const trueProven = id => results[id]?.state === 'true' && results[id]?.confidence === 'proven';
     let changed = true;
@@ -63,7 +64,7 @@
         // Probable false is not a proven contradiction; retain its evidence.
         results[id] = { state: 'true', confidence: 'proven', evidence: note, source: 'derived', previous: results[id] };
         const def = definitions.get(id);
-        nodes.set(id, { propertyId: id, name: def.label, term: id, category: def.category, formula: def.definition, confidence: 'proven', evidence: note, conditional, ancestors: [] });
+        nodes.set(id, { propertyId: id, name: def.label, term: id, category: basicProperties.has(id) ? 'fundamental' : def.category, formula: def.definition, confidence: 'proven', evidence: note, conditional, ancestors: [] });
         changed = true;
       };
       for (const edge of schema.unconditional_implications) {
@@ -89,7 +90,7 @@
     const hidden = new Set();
     if (!conflicts.length) for (const node of nodes.values()) {
       if (!trueProven(node.propertyId)) continue;
-      for (const id of ancestors(node.propertyId)) hidden.add(id);
+      for (const id of ancestors(node.propertyId)) if (!basicProperties.has(id)) hidden.add(id);
     }
     const all = [...nodes.values()];
     const representatives = all.filter(p => !hidden.has(p.propertyId));
@@ -109,7 +110,7 @@
         }
       };
       walkPaths([p.propertyId]);
-      p.ancestors = [...ancestors(p.propertyId)].filter(id => nodes.has(id)).map(id => ({ ...nodes.get(id), inclusionPaths: paths.get(id) || [] }));
+      p.ancestors = [...ancestors(p.propertyId)].filter(id => nodes.has(id) && !basicProperties.has(id)).map(id => ({ ...nodes.get(id), inclusionPaths: paths.get(id) || [] }));
     }
     for (const p of all) p.proofs = proofs.get(p.propertyId) || [];
     return { all, representatives, results, conflicts, categoryLabels, confirmedCount: all.filter(p => p.confidence === 'proven').length, probableCount: all.filter(p => p.confidence !== 'proven').length };
