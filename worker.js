@@ -5,6 +5,19 @@ function __compendiumWorkerMain(workerScope) {
   let incompleteReasons = new Set();
   const primeMemo = new Map();
   const factorMemo = new Map();
+  let trialPrimes = null;
+  function getTrialPrimes() {
+    if (trialPrimes) return trialPrimes;
+    const limit = 20000, composite = new Uint8Array(limit + 1);
+    const primes = [];
+    for (let p = 2; p <= limit; p++) {
+      if (composite[p]) continue;
+      if (p >= 5) primes.push(BigInt(p));
+      for (let m = p * p; m <= limit; m += p) composite[m] = 1;
+    }
+    trialPrimes = primes;
+    return primes;
+  }
   function remember(map, key, value, maxSize) {
     if (map.has(key)) map.delete(key);
     map.set(key, value);
@@ -188,11 +201,11 @@ function __compendiumWorkerMain(workerScope) {
     let idx = 1;
     while (idx < arr.length && arr[idx] <= arr.length) {
       const step = arr[idx];
-      const next = [];
+      let write = 0;
       for (let i = 0; i < arr.length; i++) {
-        if ((i + 1) % step !== 0) next.push(arr[i]);
+        if ((i + 1) % step !== 0) arr[write++] = arr[i];
       }
-      arr = next;
+      arr.length = write;
       idx++;
     }
     LUCKY_MAP = new Map();
@@ -251,8 +264,12 @@ function __compendiumWorkerMain(workerScope) {
     }
     candPrimes.sort((a, b) => (a > b ? -1 : a < b ? 1 : 0));
 
+    const failedStates = new Set();
     function dfs(idx, rem) {
       if (rem === 1n) return true;
+      if ((rem & 1n) === 1n) return false;
+      const state = `${idx}:${rem}`;
+      if (failedStates.has(state)) return false;
       for (let i = idx; i < candPrimes.length; i++) {
         const p = candPrimes[i];
         const pm1 = p - 1n;
@@ -265,6 +282,7 @@ function __compendiumWorkerMain(workerScope) {
           }
         }
       }
+      if (failedStates.size < 50000) failedStates.add(state);
       return false;
     }
     return dfs(0, n);
@@ -387,10 +405,9 @@ function __compendiumWorkerMain(workerScope) {
     }
     while ((rem & 1n) === 0n) { add(2n); rem >>= 1n; }
     while (rem % 3n === 0n) { add(3n); rem /= 3n; }
-    let d = 5n, st = 2n;
-    while (d <= 20000n && d * d <= rem) {
+    for (const d of getTrialPrimes()) {
+      if (d * d > rem) break;
       while (rem % d === 0n) { add(d); rem /= d; }
-      d += st; st = 6n - st;
     }
     if (rem === 1n) return { complete: true, factors: sortFactors(map) };
     if (isProbablePrime(rem)) { add(rem); return { complete: true, factors: sortFactors(map) }; }
@@ -620,11 +637,15 @@ function __compendiumWorkerMain(workerScope) {
       });
     }
 
-    let d = 5n;
-    let step = 2n;
-    const trialLimit = 500000n;
+    // Check the residual before trial division: small factors often leave a prime.
+    if (rem > 1n && isProbablePrime(rem)) {
+      addFactor(rem);
+      return sortFactors(factors);
+    }
     let loops = 0;
-    while (d <= trialLimit && d * d <= rem) {
+    // Divide by primes only, then hand larger factors to Brent–Pollard rho.
+    for (const d of getTrialPrimes()) {
+      if (d * d > rem) break;
       if (rem % d === 0n) {
         let cnt = 0;
         while (rem % d === 0n) { rem /= d; cnt++; }
@@ -635,8 +656,6 @@ function __compendiumWorkerMain(workerScope) {
           statusNote: `${d}${cnt > 1 ? "^" + cnt : ""} 분리`
         });
       }
-      d += step;
-      step = 6n - step;
       loops++;
       if ((loops & 8191) === 0 && performance.now() - lastYield >= 55) {
         await yieldSlice();
