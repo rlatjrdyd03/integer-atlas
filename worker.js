@@ -1103,6 +1103,53 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
+    // 직사각수: 4n + 1 = (2k + 1)^2 (k >= 0).
+    if (!isNeg && isPerfectSquare(4n * n + 1n)) {
+      const k = (isqrt(4n * n + 1n) - 1n) / 2n;
+      groups.algebraic.push({ name: "직사각수", term: "pronic", formula: `${fmtBig(k)} × ${fmtBig(k + 1n)} = ${nDisp}` });
+    }
+
+    // x >= y >= 2 이면 2^x <= n. 이 상한 안의 모든 쌍을 정확히 탐색한다.
+    if (isPos && len <= 400 && n >= 8n) {
+      let found = false;
+      for (let x = 2n; x < BigInt(binStr.length) && !found; x++) {
+        for (let y = 2n; y <= x; y++) {
+          const value = x ** y + y ** x;
+          if (value > n) break;
+          if (value === n) {
+            groups.algebraic.push({ name: "릴랜드 수", term: "leyland", highlight: true, formula: `${x}^${y} + ${y}^${x} = ${nDisp}` });
+            found = true;
+            break;
+          }
+        }
+      }
+    }
+
+    // 입력 n은 거듭제곱의 값이 아니라 지수이다. 십진 전개를 직접 검사한다.
+    if (!isNeg && n <= 100000n) {
+      const power = (1n << n).toString();
+      const at = power.indexOf("666");
+      if (at !== -1) {
+        const excerpt = power.slice(Math.max(0, at - 6), at + 9);
+        groups.algebraic.push({ name: "묵시록 거듭제곱수", term: "apocalyptic", highlight: true, formula: `2^${nDisp}의 십진 전개에 666 포함: ${at > 6 ? "…" : ""}${excerpt}${at + 9 < power.length ? "…" : ""}` });
+      }
+    }
+
+    if (!isNeg) {
+      const rotation = { "0": "0", "1": "1", "8": "8", "6": "9", "9": "6" };
+      const rotated = absStr.split("").reverse().map(d => rotation[d] || "?").join("");
+      if (rotated === absStr) {
+        groups.digits.push({ name: "점대칭수", term: "strobogrammatic", formula: `rot_180(${nDisp}) = ${nDisp}` });
+      }
+      if (modPow(n, 3n, 10n ** BigInt(len)) === n) {
+        groups.digits.push({ name: "삼형수", term: "trimorphic", formula: `${nDisp}^3 ≡ ${nDisp} (mod 10^${len})` });
+      }
+      const ones = BigInt(binStr.split("1").length - 1);
+      if (isProbablePrime(ones)) {
+        groups.digits.push({ name: "유해수", term: "pernicious", formula: `popcount(${nDisp}) = ${ones} ∈ ℙ` });
+      }
+    }
+
     // 3) 거듭제곱·도형수·수열 성질 + 수식
     if (!isNeg && isPerfectSquare(absN)) {
       const rt = isqrt(absN);
@@ -2132,6 +2179,8 @@ function __compendiumWorkerMain(workerScope) {
         divisorProps.push({ name: "초과잉수", term: "superabundant", formula: `σ(1)/1 = 1` });
         divisorProps.push({ name: "실용수", term: "practical", formula: `n = 1` });
         divisorProps.push({ name: "제곱 인자 없는 수", term: "squarefree", formula: `μ(1) = 1 ≠ 0` });
+        divisorProps.push({ name: "타우 수", term: "refactorable", formula: `d(1) = 1, 1 ÷ 1 = 1` });
+        divisorProps.push({ name: "산술수", term: "arithmetic", formula: `σ(1) ÷ d(1) = 1 ÷ 1 = 1 ∈ ℕ` });
       }
       extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: `1^2 + 0^2 = 1` });
       return { divisorProps, extraAlgebraic, extraDigits };
@@ -2177,6 +2226,22 @@ function __compendiumWorkerMain(workerScope) {
       if (p % 4n === 3n && exp % 2 === 1) canBeSumOfTwoSquares = false;
       if (computeExactSum) {
         divSum *= (p ** BigInt(exp + 1) - 1n) / (p - 1n);
+      }
+    }
+
+    if (isPos && absN % divCount === 0n) {
+      divisorProps.push({ name: "타우 수", term: "refactorable", formula: `d(${nDisp}) = ${fmtBig(divCount)}, ${nDisp} ÷ ${fmtBig(divCount)} = ${fmtBig(absN / divCount)}` });
+    }
+    if (isPos && computeExactSum && divSum % divCount === 0n) {
+      divisorProps.push({ name: "산술수", term: "arithmetic", formula: `σ(${nDisp}) ÷ d(${nDisp}) = ${fmtBig(divSum)} ÷ ${fmtBig(divCount)} = ${fmtBig(divSum / divCount)} ∈ ℕ` });
+    }
+    if (isPos && !isPrimeAbs) {
+      const distinctSum = sortedFactors.reduce((sum, f) => sum + sumDecimalDigitsStr(f.pStr), 0n);
+      if (sumDecimalDigitsStr(absN.toString()) === distinctSum) {
+        divisorProps.push({ name: "혹스 수", term: "hoax", formula: `S_10(${nDisp}) = ${fmtBig(distinctSum)} = ${sortedFactors.map(f => `S_10(${fmtBig(f.pStr)})`).join(" + ")} (서로 다른 소인수)` });
+      }
+      if (isSquareFree && sortedFactors.every(f => (absN + 1n) % (f.p + 1n) === 0n)) {
+        divisorProps.push({ name: "뤼카–카마이클 수", term: "lucas_carmichael", highlight: true, formula: `n + 1 = ${fmtBig(absN + 1n)}, ${sortedFactors.map(f => `${fmtBig(f.p + 1n)} | ${fmtBig(absN + 1n)}`).join(", ")} (무제곱인자 합성수)` });
       }
     }
 
