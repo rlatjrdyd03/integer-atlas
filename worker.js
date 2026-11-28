@@ -3,6 +3,20 @@
 function __compendiumWorkerMain(workerScope) {
   let currentJobId = 0;
   let incompleteReasons = new Set();
+  let workStarts = new Map();
+  const WORK_MEMORY_BYTES = 32n * 1024n * 1024n;
+  function allowWork(name, milliseconds = 500) {
+    const now = performance.now();
+    if (!workStarts.has(name)) workStarts.set(name, now);
+    if (now - workStarts.get(name) <= milliseconds) return true;
+    noteIncomplete(`${name}: 계산 시간 예산에 도달해 미판정`);
+    return false;
+  }
+  function allowMemory(name, bytes) {
+    if (bytes <= WORK_MEMORY_BYTES) return true;
+    noteIncomplete(`${name}: 예상 작업 메모리가 32MiB를 넘어 미판정`);
+    return false;
+  }
   const primeMemo = new Map();
   const factorMemo = new Map();
   let trialPrimes = null;
@@ -28,10 +42,6 @@ function __compendiumWorkerMain(workerScope) {
   function collectCoverageNotes(n) {
     const a = absBig(n), len = a.toString().length;
     if (n <= 0n) return;
-    const caps = [[5000n, "불가촉수"], [25000n, "울람 수"], [100000n, "행운의 수·묵시록 거듭제곱수"], [10n ** 18n, "고도합성수·초과잉수"], [10n ** 10n, "완전 토션트 수"], [10n ** 12n, "사교수·비토션트 짝수"]];
-    for (const [cap, name] of caps) if (a > cap) noteIncomplete(`${name}: 계산 범위 ${cap} 초과`);
-    const digitCaps = [[13,"두 양의 세제곱수의 합"],[14,"뱀파이어 수"],[22,"디사리움 수"],[25,"리크렐 후보 검사"],[30,"키스 수"],[60,"카프리카 수·절단 소수"],[65,"암스트롱 수"],[100,"순환수·주케르만 수"],[200,"벨 수"],[250,"슈뢰더 수·델라누아 중앙수"],[400,"일부 도형수·수열"],[2000,"릴랜드 수·자기동형수"]];
-    for (const [cap, name] of digitCaps) if (len > cap) noteIncomplete(`${name}: ${cap}자리 초과는 미판정`);
     if (a >= 2n ** 64n) noteIncomplete("큰 수의 소수성은 확률적 검사이며 확정 증명은 아닙니다.");
   }
 
@@ -112,14 +122,18 @@ function __compendiumWorkerMain(workerScope) {
     53n, 59n, 61n, 67n, 71n, 73n, 79n, 83n, 89n, 97n
   ];
 
-  // 고도합성수(Highly Composite) 및 초과잉수(Superabundant) ≤ 10^18 수학적 전수 생성 (< 12ms)
-  const { HIGHLY_COMPOSITE_MAP, SUPERABUNDANT_MAP } = (function buildExtremalDivisorMaps() {
-    const LIMIT = 10n ** 18n;
+  // 고도합성수·초과잉수: 기본 캐시를 재사용하고 큰 입력은 예산 내에서 확장
+  function buildExtremalDivisorMaps(LIMIT) {
+    workStarts.delete("고도합성·초과잉수 탐색");
     const cands = [];
+    const primes = [2n, 3n, ...getTrialPrimes()];
+    let aborted = false;
     function dfs(pIdx, maxExp, curVal, curDivs, curSigma) {
+      if (aborted) return;
+      if ((cands.length & 255) === 0 && (!allowWork("고도합성·초과잉수 탐색", 2000) || !allowMemory("극값 수 후보", BigInt(cands.length + 256) * BigInt(LIMIT.toString().length * 3 + 128)))) { aborted = true; return; }
       cands.push({ val: curVal, divs: curDivs, sigma: curSigma });
-      if (pIdx >= SMALL_PRIMES.length) return;
-      const p = SMALL_PRIMES[pIdx];
+      if (pIdx >= primes.length) return;
+      const p = primes[pIdx];
       let nextVal = curVal;
       let pPowSum = 1n;
       let pPow = 1n;
@@ -129,9 +143,11 @@ function __compendiumWorkerMain(workerScope) {
         pPow *= p;
         pPowSum += pPow;
         dfs(pIdx + 1, e, nextVal, curDivs * BigInt(e + 1), curSigma * pPowSum);
+        if (aborted) return;
       }
     }
-    dfs(0, 59, 1n, 1n, 1n);
+    dfs(0, LIMIT.toString(2).length - 1, 1n, 1n, 1n);
+    if (aborted) return null;
     cands.sort((a, b) => (a.val < b.val ? -1 : a.val > b.val ? 1 : 0));
 
     const hcMap = new Map();
@@ -153,9 +169,21 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
     return { HIGHLY_COMPOSITE_MAP: hcMap, SUPERABUNDANT_MAP: saMap };
-  })();
+  }
+  let extremalLimit = 10n ** 18n;
+  let extremalMaps = buildExtremalDivisorMaps(extremalLimit);
+  function getExtremalMaps(n, factors) {
+    if (n <= extremalLimit && extremalMaps) return extremalMaps;
+    const primes = [2n, 3n, ...getTrialPrimes()];
+    const canonical = factors.every((f, i) => f.p === primes[i] && (i === 0 || f.exp <= factors[i - 1].exp));
+    if (canonical) {
+      const expanded = buildExtremalDivisorMaps(n);
+      if (expanded) { extremalMaps = expanded; extremalLimit = n; return expanded; }
+    }
+    return { HIGHLY_COMPOSITE_MAP: new Map(), SUPERABUNDANT_MAP: new Map() };
+  }
 
-  // 지연 초기화 캐시: 불가촉수(≤ 5000), 행운의 수(≤ 100000), 울람 수(≤ 25000)
+  // 작은 입력용 기본 캐시와 입력에 따른 동적 생성
   let UNTOUCHABLE_SET = null;
   function getUntouchableSet() {
     if (UNTOUCHABLE_SET) return UNTOUCHABLE_SET;
@@ -193,13 +221,43 @@ function __compendiumWorkerMain(workerScope) {
     return UNTOUCHABLE_SET;
   }
 
+  async function isUntouchable(n) {
+    if (n <= 5000n) return getUntouchableSet().has(Number(n));
+    // A witness is enough to disprove untouchability, even for huge targets.
+    if (isProbablePrime(n - 1n)) return false; // s((n-1)^2) = n
+    if ((n & 1n) === 1n) {
+      for (const p of [2n, 3n, ...getTrialPrimes()]) {
+        if (!allowWork("불가촉수 증인 탐색", 2000)) return null;
+        const q = n - 1n - p;
+        if (q <= p) break;
+        if (isProbablePrime(q)) return false; // s(pq) = 1+p+q
+      }
+    }
+    // Any composite m with s(m)=n satisfies m <= (n-1)^2.
+    const bound = (n - 1n) ** 2n;
+    if (!allowMemory("불가촉수 전수 검사", (bound + 1n) * 4n)) return null;
+    const limit = Number(bound), sums = new Uint32Array(limit + 1);
+    for (let d = 1; d * 2 <= limit; d++) {
+      if ((d & 127) === 0) {
+        if (!allowWork("불가촉수 전수 검사", 2000)) return null;
+        await yieldSlice();
+      }
+      for (let m = d * 2; m <= limit; m += d) sums[m] += d;
+    }
+    for (let m = 2; m <= limit; m++) if (BigInt(sums[m]) === n) return false;
+    return true;
+  }
+
   let LUCKY_MAP = null;
-  function getLuckyMap() {
-    if (LUCKY_MAP) return LUCKY_MAP;
+  let luckyLimit = 0;
+  function getLuckyMap(target = 100000) {
+    if (LUCKY_MAP && target <= luckyLimit) return LUCKY_MAP;
+    if (!allowMemory("행운의 수 체", BigInt(target) * 64n)) return null;
     let arr = [];
-    for (let x = 1; x <= 100000; x += 2) arr.push(x);
+    for (let x = 1; x <= target; x += 2) arr.push(x);
     let idx = 1;
     while (idx < arr.length && arr[idx] <= arr.length) {
+      if (!allowWork("행운의 수 체", 2000)) return null;
       const step = arr[idx];
       let write = 0;
       for (let i = 0; i < arr.length; i++) {
@@ -212,24 +270,26 @@ function __compendiumWorkerMain(workerScope) {
     for (let i = 0; i < arr.length; i++) {
       LUCKY_MAP.set(arr[i], i + 1);
     }
+    luckyLimit = target;
     return LUCKY_MAP;
   }
 
   let ULAM_MAP = null;
-  function getUlamMap() {
-    if (ULAM_MAP) return ULAM_MAP;
-    const MAX_ULAM = 25000;
+  let ulamLimit = 0;
+  function getUlamMap(target = 25000) {
+    if (ULAM_MAP && target <= ulamLimit) return ULAM_MAP;
+    if (!allowMemory("울람 수 생성", BigInt(target) * 32n)) return null;
+    const MAX_ULAM = target;
     const ways = new Uint8Array(MAX_ULAM + 1);
     const firstTerm = new Int32Array(MAX_ULAM + 1);
     const ulams = [1, 2];
     ways[3] = 1;
     firstTerm[3] = 1;
-    ULAM_MAP = new Map();
-    ULAM_MAP.set(1, null);
-    ULAM_MAP.set(2, null);
+    const nextMap = new Map([[1, null], [2, null]]);
     for (let cand = 3; cand <= MAX_ULAM; cand++) {
+      if ((cand & 255) === 0 && !allowWork("울람 수 생성", 2000)) return null;
       if (ways[cand] === 1) {
-        ULAM_MAP.set(cand, [firstTerm[cand], cand - firstTerm[cand]]);
+        nextMap.set(cand, [firstTerm[cand], cand - firstTerm[cand]]);
         for (let i = 0; i < ulams.length; i++) {
           const s = ulams[i] + cand;
           if (s <= MAX_ULAM) {
@@ -240,6 +300,8 @@ function __compendiumWorkerMain(workerScope) {
         ulams.push(cand);
       }
     }
+    ULAM_MAP = nextMap;
+    ulamLimit = target;
     return ULAM_MAP;
   }
 
@@ -259,13 +321,17 @@ function __compendiumWorkerMain(workerScope) {
     if (!allDivisors) return true; // 약수 목록 생략된 거대 수는 보수적으로 패스
     const candPrimes = [];
     for (const d of allDivisors) {
+      if (!allowWork("역토션트 탐색", 2000)) return null;
       const pCand = d + 1n;
       if (isProbablePrime(pCand)) candPrimes.push(pCand);
     }
     candPrimes.sort((a, b) => (a > b ? -1 : a < b ? 1 : 0));
 
     const failedStates = new Set();
+    const memoLimit = Math.min(50000, Number(WORK_MEMORY_BYTES / BigInt(n.toString().length * 8 + 512)));
+    let exhausted = true;
     function dfs(idx, rem) {
+      if (!allowWork("역토션트 탐색", 2000)) { exhausted = false; return false; }
       if (rem === 1n) return true;
       if ((rem & 1n) === 1n) return false;
       const state = `${idx}:${rem}`;
@@ -282,10 +348,11 @@ function __compendiumWorkerMain(workerScope) {
           }
         }
       }
-      if (failedStates.size < 50000) failedStates.add(state);
+      if (failedStates.size < memoLimit) failedStates.add(state);
       return false;
     }
-    return dfs(0, n);
+    const found = dfs(0, n);
+    return found ? true : exhausted ? false : null;
   }
 
   function isProbablePrime(n) {
@@ -510,6 +577,36 @@ function __compendiumWorkerMain(workerScope) {
       if (performance.now() - lastYield > 12) { await yieldSlice(); lastYield = performance.now(); }
     }
     return null;
+  }
+
+  async function findDivisorSubset(proper, target) {
+    const bytes = BigInt(proper.length) * BigInt(target.toString().length * 4 + 128);
+    if (!allowMemory("부분합 탐색", bytes)) return { chosen: null, exhausted: false };
+    const desc = proper.slice().reverse();
+    const suffix = new Array(desc.length + 1).fill(0n);
+    for (let i = desc.length - 1; i >= 0; i--) suffix[i] = suffix[i + 1] + desc[i];
+    const stack = [{idx: 0, rem: target, picked: null}], visited = new Set();
+    const memoLimit = Math.min(50000, Number(WORK_MEMORY_BYTES / BigInt(target.toString().length * 8 + 512)));
+    let nodes = 0, lastYield = performance.now();
+    while (stack.length) {
+      if ((nodes++ & 127) === 0) {
+        if (!allowWork("부분합 탐색", 2000)) return { chosen: null, exhausted: false };
+        if (performance.now() - lastYield > 12) { await yieldSlice(); lastYield = performance.now(); }
+      }
+      const {idx, rem, picked} = stack.pop();
+      if (rem === 0n) {
+        const chosen = [];
+        for (let part = picked; part; part = part.next) chosen.push(part.value);
+        return { chosen, exhausted: true };
+      }
+      if (idx >= desc.length || rem < 0n || rem > suffix[idx]) continue;
+      const key = `${idx}:${rem}`;
+      if (visited.has(key)) continue;
+      if (visited.size < memoLimit) visited.add(key);
+      stack.push({idx: idx + 1, rem, picked});
+      if (desc[idx] <= rem) stack.push({idx: idx + 1, rem: rem - desc[idx], picked: {value: desc[idx], next: picked}});
+    }
+    return { chosen: null, exhausted: true };
   }
 
   // --- 끊기지 않는 비동기 무제한 Brent–Pollard's Rho ---
@@ -817,6 +914,7 @@ function __compendiumWorkerMain(workerScope) {
 
   // --- 1단계 즉시 성질 및 순수 수식 생성 ---
   async function collectFastProperties(n, onProgress = () => {}) {
+    workStarts = new Map();
     const absN = absBig(n);
     const isNeg = n < 0n;
     const isZero = n === 0n;
@@ -926,7 +1024,7 @@ function __compendiumWorkerMain(workerScope) {
     onProgress({ isPrimeAbs, groups });
     await yieldSlice();
     // 2) 소수 세부 성질 + 수식
-    if (isPos && isPrimeAbs && n <= 10n ** 300n) {
+    if (isPos && isPrimeAbs) {
       if (n === 2n) {
         groups.primeTraits.push({ name: "유일한 짝수 소수", term: "primality", highlight: true, formula: `2 ∈ ℙ ∩ 2ℤ` });
       } else if (n % 4n === 1n) {
@@ -1023,7 +1121,7 @@ function __compendiumWorkerMain(workerScope) {
         });
       }
 
-      if (n <= 10n ** 22n) {
+      if (true) {
         const np2 = n + 2n;
         if (isProbablePrime(np2)) {
           groups.primeTraits.push({
@@ -1047,7 +1145,7 @@ function __compendiumWorkerMain(workerScope) {
         }
       }
 
-      if (n !== 2n && n !== 5n && n <= 10n ** 22n) {
+      if (n !== 2n && n !== 5n) {
         const pm1 = n - 1n;
         const pf = quickSyncFactorize(pm1, 150);
         if (pf.complete) {
@@ -1067,11 +1165,12 @@ function __compendiumWorkerMain(workerScope) {
       }
 
       // 좌절단·우절단·양방향 절단 소수 및 순환 소수 (두 자리 이상 소수)
-      if (len >= 2 && len <= 60) {
+      if (len >= 2) {
         let isLeftTrunc = !absStr.includes("0");
         const leftChain = [nDisp];
         if (isLeftTrunc) {
           for (let i = 1; i < len; i++) {
+            if (!allowWork("좌절단 소수 검사")) { isLeftTrunc = false; break; }
             const sub = BigInt(absStr.slice(i));
             if (!isProbablePrime(sub)) { isLeftTrunc = false; break; }
             if (leftChain.length < 6) leftChain.push(fmtBig(sub));
@@ -1081,6 +1180,7 @@ function __compendiumWorkerMain(workerScope) {
         let isRightTrunc = true;
         const rightChain = [nDisp];
         for (let i = 1; i < len; i++) {
+          if (!allowWork("우절단 소수 검사")) { isRightTrunc = false; break; }
           const sub = BigInt(absStr.slice(0, len - i));
           if (!isProbablePrime(sub)) { isRightTrunc = false; break; }
           if (rightChain.length < 6) rightChain.push(fmtBig(sub));
@@ -1110,10 +1210,11 @@ function __compendiumWorkerMain(workerScope) {
         }
 
         // 순환 소수 (Circular Prime)
-        if (!absStr.includes("0") && len <= 40) {
+        if (!absStr.includes("0")) {
           let isCirc = true;
           const rots = [nDisp];
           for (let i = 1; i < len; i++) {
+            if (!allowWork("순환 소수 검사")) { isCirc = false; break; }
             const rotStr = absStr.slice(i) + absStr.slice(0, i);
             const rotVal = BigInt(rotStr);
             if (!isProbablePrime(rotVal)) { isCirc = false; break; }
@@ -1144,12 +1245,12 @@ function __compendiumWorkerMain(workerScope) {
       }
 
       // 균형 소수 및 강소수 (Balanced & Strong Prime)
-      if (n >= 5n && n <= 10n ** 80n) {
+      if (n >= 5n) {
         let pPrev = null, pNext = null;
-        for (let c = n - 2n, steps = 0; c >= 3n && steps < 1500; c -= 2n, steps++) {
+        for (let c = n - 2n, steps = 0; c >= 3n && allowWork("앞 소수 탐색"); c -= 2n, steps++) {
           if (isProbablePrime(c)) { pPrev = c; break; }
         }
-        for (let c = n + 2n, steps = 0; steps < 1500; c += 2n, steps++) {
+        for (let c = n + 2n, steps = 0; allowWork("뒤 소수 탐색"); c += 2n, steps++) {
           if (isProbablePrime(c)) { pNext = c; break; }
         }
         if (pPrev !== null && pNext !== null) {
@@ -1187,9 +1288,9 @@ function __compendiumWorkerMain(workerScope) {
       }
 
       // 팩토리얼 소수 (k! ± 1) 및 소수계승·유클리드 소수 (p# ± 1)
-      if (n <= 10n ** 300n) {
+      if (true) {
         let f = 1n;
-        for (let k = 1n; k <= 200n; k++) {
+        for (let k = 1n; allowWork("계승·수열 판정"); k++) {
           f *= k;
           if (f - 1n === n && k >= 3n) {
             groups.primeTraits.push({ name: "팩토리얼 소수", term: "factorial_primorial_prime", highlight: true, formula: `${k}! − 1 = ${nDisp} ∈ ℙ` });
@@ -1203,7 +1304,7 @@ function __compendiumWorkerMain(workerScope) {
         }
 
         let pm = 1n;
-        for (const sp of SMALL_PRIMES) {
+        for (const sp of [2n, 3n, ...getTrialPrimes()]) {
           pm *= sp;
           if (pm + 1n === n) {
             groups.primeTraits.push({ name: "유클리드 소수 (소수계승 소수)", term: "factorial_primorial_prime", highlight: true, formula: `${sp}# + 1 = ${nDisp} ∈ ℙ` });
@@ -1218,7 +1319,13 @@ function __compendiumWorkerMain(workerScope) {
       }
 
       // 윌슨 소수 & 비퍼리히 소수
-      if (n === 5n || n === 13n || n === 563n) {
+      let wilson = n === 5n || n === 13n || n === 563n;
+      if (!wilson) {
+        let product = 1n, k = 2n;
+        for (; k < n && allowWork("윌슨 소수 직접 검사"); k++) product = product * k % (n * n);
+        wilson = k === n && product === n * n - 1n;
+      }
+      if (wilson) {
         groups.primeTraits.push({
           name: "윌슨 소수",
           term: "wilson_wieferich",
@@ -1226,7 +1333,7 @@ function __compendiumWorkerMain(workerScope) {
           formula: `(${nDisp} − 1)! ≡ −1 (mod ${nDisp}^2)`
         });
       }
-      if (n > 2n && n <= 10n ** 35n && modPow(2n, n - 1n, n * n) === 1n) {
+      if (n > 2n && modPow(2n, n - 1n, n * n) === 1n) {
         groups.primeTraits.push({
           name: "비퍼리히 소수",
           term: "wilson_wieferich",
@@ -1259,7 +1366,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // x >= y >= 2 이면 2^x <= n. 이 상한 안의 모든 쌍을 정확히 탐색한다.
-    if (isPos && len <= 2000 && n >= 8n) {
+    if (isPos && n >= 8n) {
       const pair = await findLeylandPair(n);
       if (pair) groups.algebraic.push({ name: "릴랜드 수", term: "leyland", highlight: true, formula: `${pair.x}^${pair.y} + ${pair.y}^${pair.x} = ${nDisp}` });
     }
@@ -1267,7 +1374,7 @@ function __compendiumWorkerMain(workerScope) {
     onProgress({ isPrimeAbs, groups });
     await yieldSlice();
     // 입력 n은 거듭제곱의 값이 아니라 지수이다. 십진 전개를 직접 검사한다.
-    if (!isNeg && n <= 100000n) {
+    if (!isNeg && allowMemory("묵시록 거듭제곱수", n * 2n + 64n)) {
       const power = (1n << n).toString();
       const at = power.indexOf("666");
       if (at !== -1) {
@@ -1312,8 +1419,8 @@ function __compendiumWorkerMain(workerScope) {
       });
     }
     if (absN > 1n) {
-      const maxK = Math.min(binStr.length, 256);
-      for (let k = maxK; k >= 4; k--) {
+      const maxK = binStr.length;
+      for (let k = maxK; k >= 4 && allowWork("완전 거듭제곱 판정"); k--) {
         if (isNeg && k % 2 === 0) continue;
         const rt = iroot(absN, k);
         if (rt.exact && rt.root > 1n) {
@@ -1332,14 +1439,14 @@ function __compendiumWorkerMain(workerScope) {
     onProgress({ isPrimeAbs, groups });
     await yieldSlice();
     // 두 양의 세제곱수의 합 / 택시수
-    if (isPos && len <= 13 && n >= 2n) {
+    if (isPos && n >= 2n) {
       const pairs = [];
       let a = 1n;
-      while (true) {
+      while (allowWork("두 세제곱수 합 탐색", 2000)) {
         const a3 = a * a * a;
         if (a3 * 2n > n) break;
         const rem = n - a3;
-        let b = BigInt(Math.round(Math.cbrt(Number(rem))));
+        let b = iroot(rem, 3).root;
         if (b < 1n) b = 1n;
         while ((b + 1n) ** 3n <= rem) b += 1n;
         while (b ** 3n > rem) b -= 1n;
@@ -1359,7 +1466,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 다각수
-    if (isPos && n <= 10n ** 400n) {
+    if (isPos) {
       const triVal = 8n * n + 1n;
       if (isPerfectSquare(triVal)) {
         const m = isqrt(triVal);
@@ -1530,13 +1637,13 @@ function __compendiumWorkerMain(workerScope) {
           }
         }
 
-        if (n <= 10n ** 400n) {
+        if (true) {
           if (isPerfectSquare(5n * n * n + 4n) || (5n * n * n >= 4n && isPerfectSquare(5n * n * n - 4n))) {
             if (n === 1n) {
               groups.algebraic.push({ name: "피보나치 수", term: "sequences_classic", formula: `F_1 = F_2 = 1` });
             } else {
               let a = 0n, b = 1n, idx = 1;
-              while (b < n && idx < 3000) { [a, b] = [b, a + b]; idx++; }
+              while (b < n && allowWork("수열 항 탐색")) { [a, b] = [b, a + b]; idx++; }
               const prev2 = b - a;
               const eq = b === n ? `F_${idx} = ${fmtBig(prev2, 12)} + ${fmtBig(a, 12)} = ${nDisp}` : `5n^2 ± 4 = □^2`;
               groups.algebraic.push({ name: "피보나치 수", term: "sequences_classic", highlight: true, formula: eq });
@@ -1550,7 +1657,7 @@ function __compendiumWorkerMain(workerScope) {
               groups.algebraic.push({ name: "루카스 수", term: "sequences_classic", formula: `L_1 = 1` });
             } else {
               let a = 2n, b = 1n, idx = 1;
-              while (b < n && idx < 3000) { [a, b] = [b, a + b]; idx++; }
+              while (b < n && allowWork("수열 항 탐색")) { [a, b] = [b, a + b]; idx++; }
               if (b === n) {
                 const prev2 = b - a;
                 groups.algebraic.push({
@@ -1565,7 +1672,7 @@ function __compendiumWorkerMain(workerScope) {
 
           // 계승수
           let fact = 1n;
-          for (let k = 1n; k <= 300n; k++) {
+          for (let k = 1n; allowWork("계승·수열 판정"); k++) {
             fact *= k;
             if (fact === n) {
               const chain = n === 1n
@@ -1581,7 +1688,7 @@ function __compendiumWorkerMain(workerScope) {
 
           // 카탈랑 수
           let cat = 1n;
-          for (let k = 1n; k <= 500n; k++) {
+          for (let k = 1n; allowWork("계승·수열 판정"); k++) {
             cat = (cat * 2n * (2n * k - 1n)) / (k + 1n);
             if (cat === n) {
               const eq = n === 1n ? `C_0 = C_1 = 1` : `C_${k} = ${2n * k}! ÷ (${k + 1n}! × ${k}!) = ${nDisp}`;
@@ -1596,7 +1703,7 @@ function __compendiumWorkerMain(workerScope) {
             groups.algebraic.push({ name: "펠 수", term: "sequences_classic", formula: `P_1 = 1` });
           } else {
             let p0 = 0n, p1 = 1n, pIdx = 1;
-            while (p1 < n && pIdx < 1500) { [p0, p1] = [p1, 2n * p1 + p0]; pIdx++; }
+            while (p1 < n && allowWork("펠 수 탐색")) { [p0, p1] = [p1, 2n * p1 + p0]; pIdx++; }
             if (p1 === n) {
               const prev0 = p1 - 2n * p0;
               groups.algebraic.push({
@@ -1612,7 +1719,7 @@ function __compendiumWorkerMain(workerScope) {
             groups.algebraic.push({ name: "모츠킨 수", term: "sequences_classic", formula: `M_0 = M_1 = 1` });
           } else {
             let mPrev = 1n, mCur = 1n;
-            for (let k = 2n; k <= 800n; k++) {
+            for (let k = 2n; allowWork("계승·수열 판정"); k++) {
               const mNext = ((2n * k + 1n) * mCur + (3n * k - 3n) * mPrev) / (k + 2n);
               mPrev = mCur; mCur = mNext;
               if (mCur === n) {
@@ -1624,12 +1731,12 @@ function __compendiumWorkerMain(workerScope) {
           }
 
           // 벨 수
-          if (n <= 10n ** 200n) {
+          if (true) {
             if (n === 1n) {
               groups.algebraic.push({ name: "벨 수", term: "sequences_classic", formula: `B_0 = B_1 = 1` });
             } else {
               let row = [1n];
-              for (let k = 2; k <= 220; k++) {
+              for (let k = 1; allowWork("벨 수 탐색"); k++) {
                 const nextRow = [row[row.length - 1]];
                 for (let j = 0; j < row.length; j++) nextRow.push(nextRow[j] + row[j]);
                 row = nextRow;
@@ -1645,7 +1752,7 @@ function __compendiumWorkerMain(workerScope) {
           // 소수계승수
           let primorial = 1n;
           const usedP = [];
-          for (const sp of SMALL_PRIMES) {
+          for (const sp of [2n, 3n, ...getTrialPrimes()]) {
             primorial *= sp;
             usedP.push(sp.toString());
             if (primorial === n) {
@@ -1662,7 +1769,7 @@ function __compendiumWorkerMain(workerScope) {
           }
 
           // 쿨렌 수 (k * 2^k + 1) & 우달 수 (k * 2^k - 1)
-          for (let k = 1n; k <= 1400n; k++) {
+          for (let k = 1n; allowWork("계승·수열 판정"); k++) {
             const kPow = k * (1n << k);
             if (kPow - 1n > n && kPow + 1n > n) break;
             if (kPow + 1n === n) {
@@ -1688,7 +1795,7 @@ function __compendiumWorkerMain(workerScope) {
             groups.algebraic.push({ name: "트리보나치 수", term: "extended_sequences", formula: `T_1 = T_2 = 1` });
           } else {
             let t0 = 0n, t1 = 1n, t2 = 1n, tIdx = 2;
-            while (t2 < n && tIdx < 2000) {
+            while (t2 < n && allowWork("트리보나치 수 탐색")) {
               [t0, t1, t2] = [t1, t2, t0 + t1 + t2];
               tIdx++;
             }
@@ -1708,7 +1815,7 @@ function __compendiumWorkerMain(workerScope) {
             groups.algebraic.push({ name: "파도반 수", term: "extended_sequences", formula: `Pad_0 = 1` });
           } else {
             let a0 = 1n, a1 = 1n, a2 = 1n, pIdx = 2;
-            while (a2 < n && pIdx < 3000) {
+            while (a2 < n && allowWork("파도반 수 탐색")) {
               [a0, a1, a2] = [a1, a2, a0 + a1];
               pIdx++;
             }
@@ -1727,7 +1834,7 @@ function __compendiumWorkerMain(workerScope) {
             groups.algebraic.push({ name: "교란순열 수", term: "extended_sequences", formula: `!0 = !2 = 1` });
           } else {
             let der = 1n; // !2 = 1
-            for (let k = 3n; k <= 300n; k++) {
+            for (let k = 3n; allowWork("계승·수열 판정"); k++) {
               der = k * der + (k % 2n === 0n ? 1n : -1n);
               if (der === n) {
                 groups.algebraic.push({
@@ -1746,7 +1853,7 @@ function __compendiumWorkerMain(workerScope) {
           if (n >= 3n) {
             // 홀수 이중계승: 1 * 3 * 5 * ...
             let dfOdd = 1n;
-            for (let k = 3n; k <= 599n; k += 2n) {
+            for (let k = 3n; allowWork("계승·수열 판정", 500); k += 2n) {
               dfOdd *= k;
               if (dfOdd === n && k >= 5n) {
                 groups.algebraic.push({
@@ -1761,7 +1868,7 @@ function __compendiumWorkerMain(workerScope) {
             }
             // 짝수 이중계승: 2 * 4 * 6 * ...
             let dfEven = 2n;
-            for (let k = 4n; k <= 600n; k += 2n) {
+            for (let k = 4n; allowWork("계승·수열 판정", 500); k += 2n) {
               dfEven *= k;
               if (dfEven === n) {
                 groups.algebraic.push({
@@ -1777,7 +1884,7 @@ function __compendiumWorkerMain(workerScope) {
 
             // 초계승 (1! * 2! * ... * k!, k >= 3)
             let curF = 2n, sfVal = 2n;
-            for (let k = 3n; k <= 45n; k++) {
+            for (let k = 3n; allowWork("계승·수열 판정"); k++) {
               curF *= k;
               sfVal *= curF;
               if (sfVal === n) {
@@ -1794,7 +1901,7 @@ function __compendiumWorkerMain(workerScope) {
 
             // 과잉계승 (1^1 * 2^2 * ... * k^k, k >= 2)
             let hfVal = 1n;
-            for (let k = 2n; k <= 50n; k++) {
+            for (let k = 2n; allowWork("계승·수열 판정"); k++) {
               hfVal *= k ** k;
               if (hfVal === n) {
                 groups.algebraic.push({
@@ -1874,9 +1981,9 @@ function __compendiumWorkerMain(workerScope) {
               term: "jacobsthal_schroder",
               formula: n === 1n ? `Sch_0 = 1` : `Sch_1 = 2`
             });
-          } else if (n <= 10n ** 250n) {
+          } else if (allowWork("확장 수열 탐색")) {
             let s0 = 1n, s1 = 2n;
-            for (let k = 2n; k <= 400n; k++) {
+            for (let k = 2n; allowWork("계승·수열 판정"); k++) {
               const s2 = ((6n * k - 3n) * s1 - (k - 2n) * s0) / (k + 1n);
               s0 = s1; s1 = s2;
               if (s1 === n) {
@@ -1899,9 +2006,9 @@ function __compendiumWorkerMain(workerScope) {
               term: "jacobsthal_schroder",
               formula: n === 1n ? `Del_0 = 1` : `Del_1 = 3`
             });
-          } else if (n <= 10n ** 250n) {
+          } else if (allowWork("확장 수열 탐색")) {
             let d0 = 1n, d1 = 3n;
-            for (let k = 2n; k <= 400n; k++) {
+            for (let k = 2n; allowWork("계승·수열 판정"); k++) {
               const d2 = (3n * (2n * k - 1n) * d1 - (k - 1n) * d0) / k;
               d0 = d1; d1 = d2;
               if (d1 === n) {
@@ -1917,12 +2024,12 @@ function __compendiumWorkerMain(workerScope) {
             }
           }
 
-          // 행운의 수 (Lucky Number <= 100,000) & 울람 수 (Ulam Number <= 25,000)
-          if (n <= 100000n) {
+          // 행운의 수·울람 수: 입력까지 생성, 시간·예상 메모리 예산 적용
+          if (allowMemory("행운·울람 수", n * 64n)) {
             const numVal = Number(n);
             if (numVal % 2 === 1) {
-              const lMap = getLuckyMap();
-              if (lMap.has(numVal)) {
+              const lMap = getLuckyMap(Math.max(100000, numVal));
+              if (lMap && lMap.has(numVal)) {
                 groups.algebraic.push({
                   name: "행운의 수",
                   term: "lucky_ulam",
@@ -1930,9 +2037,9 @@ function __compendiumWorkerMain(workerScope) {
                 });
               }
             }
-            if (numVal <= 25000) {
-              const uMap = getUlamMap();
-              if (uMap.has(numVal)) {
+            if (true) {
+              const uMap = getUlamMap(Math.max(25000, numVal));
+              if (uMap && uMap.has(numVal)) {
                 const pair = uMap.get(numVal);
                 groups.algebraic.push({
                   name: "울람 수",
@@ -2007,17 +2114,19 @@ function __compendiumWorkerMain(workerScope) {
     onProgress({ isPrimeAbs, groups });
     await yieldSlice();
     // 셀프 넘버 (자가수, Self / Colombian Number: m + S_10(m) = n 인 생성자 m 없음)
-    if (isPos && len <= 400) {
+    if (isPos) {
       const maxDigitSum = BigInt(9 * len);
       const startM = n > maxDigitSum ? n - maxDigitSum : 1n;
       let hasGen = false;
+      let generatorSearchComplete = true;
       for (let m = startM; m < n; m++) {
+        if (!allowWork("셀프 넘버 생성자 탐색")) { generatorSearchComplete = false; break; }
         if (m + sumDecimalDigitsStr(m.toString()) === n) {
           hasGen = true;
           break;
         }
       }
-      if (!hasGen) {
+      if (!hasGen && generatorSearchComplete) {
         groups.digits.push({
           name: "셀프 넘버 (자가수)",
           term: "self_number",
@@ -2028,11 +2137,12 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 순환수 (Cyclic Number: 2n .. len*n 이 모두 원형 회전 문자열이고 (len+1)n = 10^len - 1)
-    if (isPos && len >= 2 && len <= 100) {
+    if (isPos && len >= 2) {
       const doubled = absStr + absStr;
       let isCyclic = (n * BigInt(len + 1)) === (10n ** BigInt(len) - 1n);
       if (isCyclic) {
         for (let mult = 2n; mult <= BigInt(len); mult++) {
+          if (!allowWork("순환수 검사")) { isCyclic = false; break; }
           const prodStr = (n * mult).toString().padStart(len, "0");
           if (prodStr.length !== len || !doubled.includes(prodStr)) {
             isCyclic = false;
@@ -2051,11 +2161,13 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 리크렐 후보수 (Lychrel Candidate: 뒤집어 더하기 60회 동안 회문수 미도달)
-    if (isPos && n >= 10n && len <= 25) {
+    if (isPos && n >= 10n) {
       let curL = n;
       let reachedPal = false;
+      let reverseAddComplete = true;
       let firstStepStr = "";
       for (let iter = 1; iter <= 60; iter++) {
+        if (!allowWork("리크렐 후보 검사")) { reverseAddComplete = false; break; }
         const s = curL.toString();
         const rev = BigInt(s.split("").reverse().join(""));
         curL = curL + rev;
@@ -2066,7 +2178,7 @@ function __compendiumWorkerMain(workerScope) {
           break;
         }
       }
-      if (!reachedPal) {
+      if (!reachedPal && reverseAddComplete) {
         groups.digits.push({
           name: "리크렐 후보수",
           term: "lychrel",
@@ -2093,7 +2205,7 @@ function __compendiumWorkerMain(workerScope) {
       });
 
       // 모란 수 (Moran Number: n / digitSum 이 소수)
-      if (qHarshad >= 2n && len <= 300 && isProbablePrime(qHarshad)) {
+      if (qHarshad >= 2n && isProbablePrime(qHarshad)) {
         groups.digits.push({
           name: "모란 수",
           term: "zuckerman_moran",
@@ -2104,7 +2216,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 주케르만 수 (Zuckerman Number: 자릿수의 곱으로 나누어떨어지는 자연수)
-    if (isPos && digitProd > 0n && len <= 100 && n % digitProd === 0n) {
+    if (isPos && digitProd > 0n && n % digitProd === 0n) {
       const prodLhs = len <= 10 ? absStr.split("").join(" × ") : `∏ d_i`;
       groups.digits.push({
         name: "주케르만 수",
@@ -2115,7 +2227,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 팩토리온 (Factorion: 각 자릿수 계승의 합 = n, 최대 7자리 이하에서만 존재)
-    if (isPos && len <= 8) {
+    if (isPos) {
       const DIGIT_FACTS = [1n, 1n, 2n, 6n, 24n, 120n, 720n, 5040n, 40320n, 362880n];
       let fSum = 0n;
       for (let i = 0; i < len; i++) fSum += DIGIT_FACTS[absStr.charCodeAt(i) - 48];
@@ -2130,7 +2242,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 뮌하우젠 수 (Münchhausen Number: ∑ d^d = n, 0^0 = 1 정통 규약 기준 1, 3435)
-    if (isPos && len <= 11 && !absStr.includes("0")) {
+    if (isPos && !absStr.includes("0")) {
       const SELF_POW = [1n, 1n, 4n, 27n, 256n, 3125n, 46656n, 823543n, 16777216n, 387420489n];
       let mSum = 0n;
       for (let i = 0; i < len; i++) mSum += SELF_POW[absStr.charCodeAt(i) - 48];
@@ -2145,7 +2257,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 디사리움 수 (Disarium Number: d_1^1 + d_2^2 + ... + d_k^k = n, 2자리 이상 강조)
-    if (isPos && len >= 2 && len <= 22) {
+    if (isPos && len >= 2) {
       let disSum = 0n;
       for (let i = 0; i < len; i++) {
         const d = BigInt(absStr.charCodeAt(i) - 48);
@@ -2168,11 +2280,11 @@ function __compendiumWorkerMain(workerScope) {
     onProgress({ isPrimeAbs, groups });
     await yieldSlice();
     // 키스 수 (Keith / Repfigit Number: 자릿수 초기항 k-덧셈 재귀에서 자기 자신 도달)
-    if (isPos && len >= 2 && len <= 30) {
+    if (isPos && len >= 2) {
       const qTerms = absStr.split("").map(c => BigInt(c));
       let runningSum = qTerms.reduce((a, b) => a + b, 0n);
       const generated = [];
-      while (runningSum < n) {
+      while (runningSum < n && allowWork("키스 수 탐색")) {
         generated.push(runningSum);
         qTerms.push(runningSum);
         const dropped = qTerms.shift();
@@ -2191,7 +2303,7 @@ function __compendiumWorkerMain(workerScope) {
         });
       }
     }
-    if (isPos && len <= 65) {
+    if (isPos) {
       const pows = [];
       for (let d = 0; d <= 9; d++) pows.push(BigInt(d) ** BigInt(len));
       let sumPow = 0n;
@@ -2211,18 +2323,19 @@ function __compendiumWorkerMain(workerScope) {
         });
       }
     }
-    if (!isNeg && len <= 2000 && modPow(n, 2n, 10n ** BigInt(len)) === n) {
+    if (!isNeg && modPow(n, 2n, 10n ** BigInt(len)) === n) {
       const eq = len <= 10
         ? `${nDisp}^2 = ${fmtBig(n * n, 22)} ≡ ${nDisp} (mod 10^${len})`
         : `n^2 ≡ n (mod 10^${len})`;
       groups.digits.push({ name: "자기동형수", term: "kaprekar_automorphic", highlight: len >= 2, formula: eq });
     }
-    if (isPos && len <= 60) {
+    if (isPos) {
       if (n === 1n) {
         groups.digits.push({ name: "카프리카 수", term: "kaprekar_automorphic", formula: `1^2 = 0 + 1 = 1` });
       } else {
         const sqStr = (n * n).toString(10);
         for (let i = 1; i < sqStr.length; i++) {
+          if (!allowWork("카프리카 수 검사")) break;
           const left = BigInt(sqStr.slice(0, i));
           const right = BigInt(sqStr.slice(i));
           if (right > 0n && left + right === n) {
@@ -2313,6 +2426,7 @@ function __compendiumWorkerMain(workerScope) {
 
   // --- 2단계 완전 소인수분해 완료 후 약수·소인수 성질 + 순수 수식 생성 ---
   async function collectDeepProperties(n, sortedFactors, isPrimeAbs, onProgress = () => {}) {
+    workStarts = new Map();
     const absN = absBig(n);
     const isPos = n > 0n;
     const isZero = n === 0n;
@@ -2426,6 +2540,7 @@ function __compendiumWorkerMain(workerScope) {
     onProgress({ divisorProps, extraAlgebraic, extraDigits });
     await yieldSlice();
     // 고도합성수 (Highly Composite Number) 및 초과잉수 (Superabundant Number)
+    const { HIGHLY_COMPOSITE_MAP, SUPERABUNDANT_MAP } = isPos ? getExtremalMaps(absN, sortedFactors) : { HIGHLY_COMPOSITE_MAP: new Map(), SUPERABUNDANT_MAP: new Map() };
     if (isPos && HIGHLY_COMPOSITE_MAP.has(absN.toString())) {
       const hc = HIGHLY_COMPOSITE_MAP.get(absN.toString());
       divisorProps.push({
@@ -2448,9 +2563,9 @@ function __compendiumWorkerMain(workerScope) {
 
     onProgress({ divisorProps, extraAlgebraic, extraDigits });
     await yieldSlice();
-    // 불가촉수 (Untouchable Number: ∀m : s(m) ≠ n, n ≤ 5000 정밀 검증)
-    if (isPos && absN <= 5000n) {
-      if (getUntouchableSet().has(Number(absN))) {
+    // 불가촉수: 기본 캐시, 큰 입력의 증인 탐색 또는 예산 내 전수 검사
+    if (isPos) {
+      if (await isUntouchable(absN) === true) {
         divisorProps.push({
           name: "불가촉수",
           term: "untouchable",
@@ -2535,9 +2650,9 @@ function __compendiumWorkerMain(workerScope) {
 
     onProgress({ divisorProps, extraAlgebraic, extraDigits });
     await yieldSlice();
-    // 진약수 목록 생성 (반완전수·기묘한 수·뱀파이어 수·덧셈 체인용, 약수 1024개 이하일 때)
+    // 약수 목록은 자릿수·개수가 아니라 예상 작업 메모리로 제한
     let allDivisors = null;
-    if (isPos && divCount <= 1024n && absN.toString().length <= 18) {
+    if (isPos && allowMemory("약수 목록", divCount * BigInt(absN.toString().length * 2 + 64))) {
       let divs = [1n];
       for (const { p, exp } of sortedFactors) {
         const next = [];
@@ -2553,7 +2668,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     if (isPos && !allDivisors) noteIncomplete("약수 목록 생성 한도로 일부 약수 기반 성질 미판정");
-    if (isPos && computeExactSum && divSum > 2n * absN && !isPractical && (!allDivisors || allDivisors.length > 72 || absN > 100000000n)) noteIncomplete("반완전수·기묘한 수 부분합 탐색 범위 초과");
+    if (isPos && divSum > 2n * absN && !isPractical && !allDivisors) noteIncomplete("약수 목록 메모리 예산으로 반완전수·기묘한 수 미판정");
     let properSumChain = null;
     if (allDivisors && allDivisors.length <= 12) {
       properSumChain = allDivisors.slice(0, -1).map(d => fmtBig(d)).join(" + ");
@@ -2590,34 +2705,11 @@ function __compendiumWorkerMain(workerScope) {
         }
 
         // 반완전수 vs 기묘한 수 판별 (과잉수에 대하여 진약수 부분합 탐색)
-        if (!isPractical && allDivisors && allDivisors.length <= 72 && absN <= 100000000n) {
-          const proper = allDivisors.slice(0, -1); // 오름차순 진약수
-          const mLen = proper.length;
-          const suffixSum = new Array(mLen + 1).fill(0n);
-          for (let i = mLen - 1; i >= 0; i--) suffixSum[i] = suffixSum[i + 1] + proper[i];
-          // 큰 약수부터 내림차순 배열로 변환해 탐색 가속
-          const desc = proper.slice().reverse();
-          const descSuffix = new Array(mLen + 1).fill(0n);
-          for (let i = mLen - 1; i >= 0; i--) descSuffix[i] = descSuffix[i + 1] + desc[i];
-
-          let chosen = null;
-          let nodes = 0;
-          let exhausted = true;
-          const failedStates = new Set();
-          function subsetDfs(idx, rem, picked) {
-            if (rem === 0n) { chosen = picked.slice(); return true; }
-            if (idx >= mLen || rem < 0n || rem > descSuffix[idx]) return false;
-            if (++nodes > 120000) { noteIncomplete("반완전수·기묘한 수 부분합 탐색 한도 도달"); exhausted = false; return false; }
-            const state = `${idx}:${rem}`;
-            if (failedStates.has(state)) return false;
-            picked.push(desc[idx]);
-            if (subsetDfs(idx + 1, rem - desc[idx], picked)) return true;
-            picked.pop();
-            if (subsetDfs(idx + 1, rem, picked)) return true;
-            if (failedStates.size < 50000) failedStates.add(state);
-            return false;
-          }
-          const foundSemi = subsetDfs(0, absN, []);
+        if (!isPractical && allDivisors) {
+          const proper = allDivisors.slice(0, -1);
+          const result = await findDivisorSubset(proper, absN);
+          const chosen = result.chosen, exhausted = result.exhausted;
+          const foundSemi = chosen !== null;
           if (foundSemi && chosen) {
             chosen.reverse();
             const sumTxt = chosen.length <= 8
@@ -2658,7 +2750,7 @@ function __compendiumWorkerMain(workerScope) {
       }
 
       let isAmicable = false;
-      if (aliquot > 1n && aliquot !== absN && aliquot.toString().length <= 28) {
+      if (aliquot > 1n && aliquot !== absN) {
         const mf = quickSyncFactorize(aliquot, 200);
         if (mf.complete) {
           let s2 = 1n;
@@ -2676,13 +2768,13 @@ function __compendiumWorkerMain(workerScope) {
       }
 
       // 사교수 (Sociable Number: 주기 k >= 3 인 진약수 합 순환 고리)
-      if (!isAmicable && aliquot > 1n && aliquot !== absN && absN <= 10n ** 12n) {
+      if (!isAmicable && aliquot > 1n && aliquot !== absN) {
         let cur = aliquot;
         const cycle = [nDisp, fmtBig(cur, 14)];
         const visited = new Set([absN.toString(), cur.toString()]);
         let period = 0;
-        for (let step = 2; step <= 28; step++) {
-          if (cur <= 1n || cur > 10n ** 14n) break;
+        for (let step = 2; allowWork("사교수 순환 탐색", 2000); step++) {
+          if (cur <= 1n) break;
           const cf = quickSyncFactorize(cur, 60);
           if (!cf.complete) break;
           let sig = 1n;
@@ -2710,7 +2802,7 @@ function __compendiumWorkerMain(workerScope) {
           });
         }
       }
-      if (aliquot > 2n && aliquot.toString().length <= 28) {
+      if (aliquot > 2n) {
         const candB = aliquot - 1n;
         if (candB !== absN && candB > 1n) {
           const bf = quickSyncFactorize(candB, 200);
@@ -2879,8 +2971,8 @@ function __compendiumWorkerMain(workerScope) {
     onProgress({ divisorProps, extraAlgebraic, extraDigits });
     await yieldSlice();
     // 비토션트 짝수 (Even Nontotient: 짝수이면서 φ(m) = n 인 해 m 이 전혀 존재하지 않는 수)
-    if (isPos && (absN & 1n) === 0n && allDivisors && absN <= 10n ** 12n) {
-      if (!hasTotientSolution(absN, allDivisors)) {
+    if (isPos && (absN & 1n) === 0n && allDivisors) {
+      if (hasTotientSolution(absN, allDivisors) === false) {
         divisorProps.push({
           name: "비토션트 짝수",
           term: "nontotient",
@@ -2891,12 +2983,12 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // 완전 토션트 수 (Perfect Totient Number: ∑ φ^k(n) = n, 홀수에서 존재)
-    if (isPos && (absN & 1n) === 1n && absN <= 10n ** 10n) {
+    if (isPos && (absN & 1n) === 1n) {
       let curPhi = totient;
       let phiSum = curPhi;
       const phiTerms = [fmtBig(curPhi, 12)];
       let ok = true;
-      while (curPhi > 1n) {
+      while (curPhi > 1n && allowWork("완전 토션트 수 탐색", 2000)) {
         if (phiSum > absN) { ok = false; break; }
         const tf = quickSyncFactorize(curPhi, 60);
         if (!tf.complete) { ok = false; break; }
@@ -2906,7 +2998,7 @@ function __compendiumWorkerMain(workerScope) {
         phiSum += curPhi;
         if (phiTerms.length < 8) phiTerms.push(fmtBig(curPhi, 12));
       }
-      if (ok && phiSum === absN) {
+      if (ok && curPhi === 1n && phiSum === absN) {
         if (phiTerms[phiTerms.length - 1] !== "1") phiTerms.push("…", "1");
         divisorProps.push({
           name: "완전 토션트 수",
@@ -2921,7 +3013,7 @@ function __compendiumWorkerMain(workerScope) {
     await yieldSlice();
     // 뱀파이어 수 (Vampire Number: 짝수 자리 합성수의 약수 송곳니 탐색)
     const decLen = absN.toString().length;
-    if (isPos && !isPrimeAbs && decLen >= 4 && decLen % 2 === 0 && decLen <= 14 && allDivisors) {
+    if (isPos && !isPrimeAbs && decLen >= 4 && decLen % 2 === 0 && allDivisors) {
       const half = decLen / 2;
       const lowFang = 10n ** BigInt(half - 1);
       const highFang = 10n ** BigInt(half) - 1n;
