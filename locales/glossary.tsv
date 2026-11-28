@@ -22,7 +22,7 @@ hoax|Hoax number|ホークス数|A composite whose digit sum equals the sum of t
 lucas_carmichael|Lucas–Carmichael number|リュカ–カーマイケル数|A squarefree composite n such that p+1 divides n+1 for every prime factor p.|平方因子を持たない合成数nで、すべての素因数pについてp+1がn+1を割り切る数です。|399=3×7×19 is an example.|399=3×7×19が一例です。
 leyland|Leyland number|レイランド数|A number x^y+y^x for integers 1<y≤x.|整数1<y≤xについてx^y+y^xで表せる数です。|17=3²+2³. Searches stop as undecided if their resource budget is reached.|17=3²+2³。資源予算に達した探索は未判定になります。
 apocalyptic|Apocalyptic power exponent|黙示録的冪の指数|An exponent n for which the decimal expansion of 2^n contains 666.|2^nの十進表記に666が含まれる指数nです。|Enter the exponent n, not the value 2^n.|入力するのは2^nそのものではなく指数nです。
-sign|Sign and integer domain|符号と整数の分類|Integers are positive, zero or negative. The integer units are 1 and −1.|整数は正・0・負に分かれます。整数の単元は1と−1です。|Positive-integer mode accepts n≥1; integer mode also accepts zero and negatives.|正の整数モードはn≥1、整数モードは0と負数も扱います。
+sign|Sign and integer domain|符号と整数の分類|Integers are positive, zero or negative. The integer units are 1 and −1.|整数は正・0・負に分かれます。整数の単元は1と−1です。|This app analyzes positive integers n≥1.|このアプリはn≥1の正整数を解析します。
 parity|Even and odd integers|偶数と奇数|Even integers are multiples of 2; odd integers have remainder 1 modulo 2.|偶数は2の倍数で、奇数は2で割った余りが1の整数です。|Zero is even. Parity also applies to negative integers.|0は偶数です。負の整数にも偶奇があります。
 primality|Prime and composite numbers|素数と合成数|A prime is an integer at least 2 with exactly two positive divisors. Other integers at least 2 are composite.|素数は正の約数がちょうど2個ある2以上の整数です。それ以外の2以上の整数は合成数です。|Neither 0 nor 1 is prime or composite.|0と1は素数でも合成数でもありません。
 pythagorean_gaussian_prime|Pythagorean and Gaussian primes|ピタゴラス素数とガウス素数|A Pythagorean prime is 1 modulo 4. An ordinary prime that is 3 modulo 4 remains prime in the Gaussian integers.|ピタゴラス素数は4で割った余りが1の素数です。余りが3の通常の素数はガウス整数でも素数です。|These classes relate primality to sums of two squares.|これらは素数と二平方和の関係を表す分類です。
@@ -95,7 +95,7 @@ perfect_power|Perfect power|完全冪|An integer a^e with a≥2 and e≥2.|整�
 deficient|Deficient number|不足数|The sum of positive divisors is less than 2n.|正の約数の和が2nより小さい数です。|Equivalently, proper divisors sum to less than n.|自分自身を除く約数の和がn未満であることと同値です。
 perfect|Perfect number|完全数|The sum of positive divisors is exactly 2n.|正の約数の和がちょうど2nになる数です。|6 and 28 are examples.|6と28が一例です。
 abundant|Abundant number|過剰数|The sum of positive divisors exceeds 2n.|正の約数の和が2nより大きい数です。|Equivalently, proper divisors sum to more than n.|自分自身を除く約数の和がnを超えることと同値です。
-even|Even|偶数|An integer divisible by 2.|2で割り切れる整数です。|Zero and negative even integers are supported in integer mode.|整数モードでは0と負の偶数も扱います。
+even|Even|偶数|An integer divisible by 2.|2で割り切れる整数です。|This app analyzes positive even integers. Mathematically, zero is also even.|このアプリは正の偶数を解析します。数学的には0も偶数です。
 two_squares|Sum of two squares|二平方和|A nonnegative integer a²+b² for nonnegative a,b.|非負整数a,bについてa²+b²と表せる非負整数です。|Zero is allowed as either summand.|どちらの項にも0を使えます。
 composite_prime_power|Composite prime power|合成素数冪|An integer p^e with prime p and e≥2.|素数pと整数e≥2についてp^eと表せる数です。|It is both a composite and a prime power.|合成数であり、素数冪でもあります。
 prime_power|Prime power|素数冪|An integer p^e with prime p and e≥1.|素数pと整数e≥1についてp^eと表せる数です。|Primes themselves are included with e=1; 1 is excluded.|素数そのものもe=1として含め、1は除きます。

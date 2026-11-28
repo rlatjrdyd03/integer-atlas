@@ -1,4 +1,7 @@
 # Korean source|English|Japanese
+입력 형식이 올바르지 않습니다. 양의 정수(예: 1729, 220) 또는 거듭제곱·계승식(예: 2^64+1, 40!)을 입력하십시오.|Invalid format. Enter a positive integer (e.g. 1729, 220) or a power/factorial expression (e.g. 2^64+1, 40!).|形式が正しくありません。正整数（例：1729、220）または冪・階乗の式（例：2^64+1、40!）を入力してください。
+1 이상의 양의 정수를 입력해 주세요. 0과 음수는 지원하지 않습니다.|Enter a positive integer (n ≥ 1). Zero and negative values are not supported.|1以上の正整数を入力してください。0と負数には対応していません。
+입력 오류로 계산하지 않았습니다.|No calculation was performed because the input is invalid.|入力が正しくないため計算しませんでした。
 7이면 불가능, 그 외 가능|7: impossible; otherwise possible|7なら不可、それ以外は可能
 고도합성·초과잉수 탐색|Highly composite/superabundant search|高度合成数・超過剰数の探索
 두 세제곱수 합 탐색|Sum-of-two-cubes search|二立方和の探索

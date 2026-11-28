@@ -16,25 +16,10 @@
     { expr: "2^64 + 1", label: "2⁶⁴+1 (20자리 합성수)" }
   ];
 
-  const SPECIMENS_INTEGER = [
-    { expr: "0", label: "0 (영·짝수)" },
-    { expr: "-1", label: "−1 (단수·홀수)" },
-    { expr: "-43", label: "−43 (음의 소원)" },
-    { expr: "-1728", label: "−1728 (완전세제곱수)" },
-    { expr: "28", label: "28 (완전수)" },
-    { expr: "1729", label: "1729 (택시수·카마이클 수)" },
-    { expr: "2^67 - 1", label: "2⁶⁷−1 (메르센 합성수 분해)" }
-  ];
-
   const RANDOM_POOL_NATURAL = [
     "6", "12", "19", "28", "30", "45", "72", "73", "120", "140", "153", "220", "284",
     "376", "496", "561", "1729", "8128", "65537", "2^31 - 1", "2^32 + 1", "25!"
   ];
-  const RANDOM_POOL_INTEGER = [
-    "0", "-1", "-2", "-7", "-28", "-64", "-125", "-343", "-1001", "220", "496", "1729", "2^64 + 1"
-  ];
-
-  let currentMode = "natural";
   let jobCounter = 0;
   let activeJobId = 0;
   let lastDispatchedPayload = null;
@@ -65,8 +50,6 @@
 
   // DOM 참조
   const elInput = document.getElementById("numberInput");
-  const elModeNatural = document.getElementById("modeNaturalBtn");
-  const elModeInteger = document.getElementById("modeIntegerBtn");
   const elStepPrevBtn = document.getElementById("stepPrevBtn");
   const elStepNextBtn = document.getElementById("stepNextBtn");
   const elValidation = document.getElementById("validationMsg");
@@ -246,7 +229,7 @@
 
     return {
       ok: false,
-      message: "유효한 정수 형식이 아닙니다. 10진 정수(예: 1729, −43) 또는 거듭제곱·계승식(예: 2^64+1, 40!)을 입력하십시오."
+      message: "입력 형식이 올바르지 않습니다. 양의 정수(예: 1729, 220) 또는 거듭제곱·계승식(예: 2^64+1, 40!)을 입력하십시오."
     };
   }
 
@@ -288,34 +271,18 @@
     }
   }
 
-  // --- 모드 전환 ---
-  function setDomainMode(mode) {
-    currentMode = mode;
-    const isNat = mode === "natural";
-    elModeNatural.classList.toggle("active", isNat);
-    elModeNatural.setAttribute("aria-pressed", String(isNat));
-    elModeInteger.classList.toggle("active", !isNat);
-    elModeInteger.setAttribute("aria-pressed", String(!isNat));
-
-    renderSpecimens();
-    triggerAnalysis(true);
-  }
-
   function renderSpecimens() {
-    const list = currentMode === "natural" ? SPECIMENS_NATURAL : SPECIMENS_INTEGER;
+    const list = SPECIMENS_NATURAL;
     elSpecimenList.innerHTML = list
       .map(item => `<button type="button" class="specimen-item" data-expr="${escapeHtml(item.expr)}">${escapeHtml(item.label)}</button>`)
       .join("");
   }
 
-  function showValidation(msg, offerSwitchToZ) {
+  function showValidation(msg) {
     elValidation.hidden = false;
-    elValidation.innerHTML = escapeHtml(msg) +
-      (offerSwitchToZ ? ` <button type="button" id="switchModeInlineBtn">모든 정수(ℤ) 모드로 전환</button>` : "");
-    if (offerSwitchToZ) {
-      const btn = document.getElementById("switchModeInlineBtn");
-      if (btn) btn.addEventListener("click", () => setDomainMode("integer"));
-    }
+    elValidation.textContent = msg;
+    elActiveEntryContent.hidden = true;
+    elEmptyStateBox.hidden = true;
   }
 
   function hideValidation() {
@@ -325,7 +292,7 @@
 
   function syncStepperState(parsedVal) {
     if (!elStepPrevBtn) return;
-    if (parsedVal !== null && currentMode === "natural" && parsedVal <= 1n) {
+    if (parsedVal !== null && parsedVal <= 1n) {
       elStepPrevBtn.disabled = true;
     } else {
       elStepPrevBtn.disabled = false;
@@ -336,10 +303,10 @@
     const parsed = parseIntegerInput(elInput.value);
     let nextVal;
     if (!parsed.ok) {
-      nextVal = currentMode === "natural" ? 1n : 0n;
+      nextVal = 1n;
     } else {
       nextVal = parsed.value + delta;
-      if (currentMode === "natural" && nextVal < 1n) nextVal = 1n;
+      if (nextVal < 1n) nextVal = 1n;
     }
     elInput.value = nextVal.toString();
     triggerAnalysis(true);
@@ -364,7 +331,7 @@
           elEmptyStateBox.hidden = false;
           updateAnalysisStatus("idle", []);
         } else {
-          showValidation(parsed.message, false);
+          showValidation(parsed.message);
           updateAnalysisStatus("stopped", ["입력 오류로 계산하지 않았습니다."]);
         }
         return;
@@ -372,11 +339,8 @@
 
       const n = parsed.value;
       syncStepperState(n);
-      if (currentMode === "natural" && n <= 0n) {
-        showValidation(
-          `현재 '양의 정수(ℕ) 모드'에서는 1 이상의 자연수만 다룹니다. ${n === 0n ? "0" : "음의 정수"}의 성질을 보려면 '모든 정수(ℤ) 모드'로 전환하십시오.`,
-          true
-        );
+      if (n <= 0n) {
+        showValidation("1 이상의 양의 정수를 입력해 주세요. 0과 음수는 지원하지 않습니다.");
         updateAnalysisStatus("stopped", ["정의역에 맞는 정수를 입력해 주세요."]);
         return;
       }
@@ -490,7 +454,7 @@
     if (stage === "error") {
       analysisRunning = false;
       updateAnalysisStatus("error", [error || "계산 중 오류가 발생했습니다."]);
-      showValidation(error, false);
+      showValidation(error);
       elDeepLoading.hidden = true;
       return;
     }
@@ -851,8 +815,6 @@
 
   // --- 이벤트 바인딩 ---
   elStopAnalysis.addEventListener("click", () => cancelAnalysis(true));
-  elModeNatural.addEventListener("click", () => setDomainMode("natural"));
-  elModeInteger.addEventListener("click", () => setDomainMode("integer"));
 
   elInput.addEventListener("input", () => triggerAnalysis(false));
   elInput.addEventListener("keydown", e => {
@@ -890,12 +852,12 @@
   });
 
   document.getElementById("randomBtn").addEventListener("click", () => {
-    const pool = currentMode === "natural" ? RANDOM_POOL_NATURAL : RANDOM_POOL_INTEGER;
+    const pool = RANDOM_POOL_NATURAL;
     if (Math.random() < 0.6) {
       elInput.value = pool[Math.floor(Math.random() * pool.length)];
     } else {
       const randVal = Math.floor(Math.random() * 99999) + 2;
-      elInput.value = currentMode === "integer" && Math.random() < 0.4 ? String(-randVal) : String(randVal);
+      elInput.value = String(randVal);
     }
     triggerAnalysis(true);
   });

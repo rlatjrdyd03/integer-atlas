@@ -103,54 +103,9 @@ html[lang="ja"] { --font-serif: "Noto Serif JP", "Yu Mincho", serif; }
 @media (max-width: 560px) {
   .masthead-title-row { gap: .8rem; }
   .journal-title { font-size: 1.65rem; }
-  .domain-switch { width: 100%; }
-  .domain-btn { flex: 1; min-width: 0; padding: .55rem .6rem; }
 }
 
-/* --- 정의역 모드 전환기 (ℕ / ℤ) --- */
-.domain-switch {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--rule-heavy);
-  display: inline-flex;
-  background: var(--paper-elevated);
-}
-
-.domain-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: var(--ink-secondary);
-  font-family: var(--font-serif);
-  font-size: 0.88rem;
-  padding: 0.55rem 0.95rem;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  border-right: 1px solid var(--rule-heavy);
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.domain-btn:last-child {
-  border-right: none;
-}
-
-.domain-btn:hover {
-  background-color: var(--paper-tint);
-  color: var(--ink-primary);
-}
-
-.domain-btn.active {
-  background-color: var(--ink-primary);
-  color: var(--paper-elevated);
-}
-
-.domain-sym {
-  font-family: var(--font-latin);
-  font-weight: 600;
-  font-size: 1.05rem;
-}
+.domain-note { font-size: .9rem; color: var(--ink-secondary); white-space: nowrap; }
 
 /* --- 입력 영역 --- */
 .inquiry-panel {

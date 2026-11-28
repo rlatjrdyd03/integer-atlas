@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=input-field-2" />
+  <link rel="stylesheet" href="styles.css?v=positive-only-1" />
 </head>
 <body>
   <div class="page-frame">
@@ -24,18 +24,7 @@
           </select>
         </label>
 
-        <!-- 두 가지 모드 전환기 (자연수 ℕ / 모든 정수 ℤ) -->
-        <fieldset class="domain-switch" aria-label="입력 정의역 선택">
-          <legend class="sr-only">정의역 모드</legend>
-          <button type="button" class="domain-btn active" id="modeNaturalBtn" data-mode="natural" aria-pressed="true">
-            <span class="domain-sym">ℕ</span>
-            <span class="domain-text">양의 정수 (n ≥ 1)</span>
-          </button>
-          <button type="button" class="domain-btn" id="modeIntegerBtn" data-mode="integer" aria-pressed="false">
-            <span class="domain-sym">ℤ</span>
-            <span class="domain-text">모든 정수 (음수·0 포함)</span>
-          </button>
-        </fieldset>
+        <span class="domain-note">양의 정수 (n ≥ 1)</span>
       </div>
     </header>
 
@@ -174,8 +163,8 @@
   <script src="glossary.js?v=taxonomy-1"></script>
   <script src="taxonomy/data.js?v=ancestor-dialog-1"></script>
   <script src="taxonomy/relations.js?v=ancestor-dialog-1"></script>
-  <script src="locales/catalog.js?v=languages-1"></script>
+  <script src="locales/catalog.js?v=positive-only-1"></script>
   <script src="locales/i18n.js?v=languages-1"></script>
-  <script src="app.js?v=languages-1"></script>
+  <script src="app.js?v=positive-only-1"></script>
 </body>
 </html>
