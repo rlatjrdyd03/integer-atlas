@@ -1,0 +1,904 @@
+:root {
+  --paper-bg: #f7f4ec;
+  --paper-elevated: #fcfaf5;
+  --paper-tint: #efeadd;
+  --ink-primary: #191816;
+  --ink-secondary: #4a4741;
+  --ink-muted: #767168;
+  --rule-heavy: #191816;
+  --rule-medium: #a8a194;
+  --rule-light: #d8d2c5;
+  --rubric-red: #8c271e;
+  --rubric-bg: #f3e6e3;
+  --slate-ink: #1f3a52;
+
+  --font-serif: "Noto Serif KR", "EB Garamond", Georgia, serif;
+  --font-latin: "EB Garamond", "Noto Serif KR", serif;
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  background-color: var(--paper-bg);
+  color: var(--ink-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-serif);
+  line-height: 1.64;
+  background-color: var(--paper-bg);
+  background-image: radial-gradient(rgba(25, 24, 22, 0.03) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.page-frame {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2.25rem 2rem 4rem;
+}
+
+/* --- Masthead (학술지 표제부) --- */
+.masthead {
+  border-top: 2.5px solid var(--rule-heavy);
+  border-bottom: 4px double var(--rule-heavy);
+  padding: 1rem 0 1.15rem;
+  margin-bottom: 1.75rem;
+}
+
+.masthead-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.journal-title {
+  margin: 0;
+  font-size: 2.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+/* --- 정의역 모드 전환기 (ℕ / ℤ) --- */
+.domain-switch {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--rule-heavy);
+  display: inline-flex;
+  background: var(--paper-elevated);
+}
+
+.domain-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-serif);
+  font-size: 0.88rem;
+  padding: 0.55rem 0.95rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  border-right: 1px solid var(--rule-heavy);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.domain-btn:last-child {
+  border-right: none;
+}
+
+.domain-btn:hover {
+  background-color: var(--paper-tint);
+  color: var(--ink-primary);
+}
+
+.domain-btn.active {
+  background-color: var(--ink-primary);
+  color: var(--paper-elevated);
+}
+
+.domain-sym {
+  font-family: var(--font-latin);
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+/* --- 입력 영역 --- */
+.inquiry-panel {
+  background-color: var(--paper-elevated);
+  border-top: 1px solid var(--rule-medium);
+  border-bottom: 1.5px solid var(--rule-heavy);
+  padding: 1rem 1.4rem 1.1rem;
+  margin-bottom: 2.15rem;
+}
+
+.input-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  white-space: nowrap;
+  margin-left: 0.75rem;
+}
+
+.step-nav-group {
+  display: inline-flex;
+  border: 1px solid var(--rule-medium);
+  background-color: var(--paper-bg);
+  margin-right: 0.25rem;
+}
+
+.step-nav-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--rule-medium);
+  padding: 0.18rem 0.52rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.step-nav-btn:last-child {
+  border-right: none;
+}
+
+.step-nav-btn:hover:not(:disabled) {
+  background-color: var(--ink-primary);
+  color: var(--paper-elevated);
+}
+
+.step-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.empty-state-box {
+  padding: 3rem 1.5rem;
+  border-top: 1px solid var(--rule-light);
+  border-bottom: 1px solid var(--rule-light);
+  color: var(--ink-muted);
+  font-size: 0.94rem;
+  text-align: center;
+}
+
+.sep-dot {
+  color: var(--rule-medium);
+}
+
+.text-action-btn {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  color: var(--rubric-red);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.text-action-btn:hover {
+  color: var(--ink-primary);
+}
+
+.input-ledger-box {
+  display: flex;
+  align-items: baseline;
+  border-bottom: 1.5px solid var(--rule-heavy);
+  padding: 0.35rem 0;
+}
+
+.input-prefix {
+  font-family: var(--font-latin);
+  font-style: italic;
+  font-size: 1.45rem;
+  color: var(--ink-secondary);
+  margin-right: 0.65rem;
+  user-select: none;
+}
+
+.number-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 1.4rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.number-input::placeholder {
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.validation-banner {
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.8rem;
+  border-left: 3px solid var(--rubric-red);
+  background-color: var(--rubric-bg);
+  color: var(--ink-primary);
+  font-size: 0.88rem;
+}
+
+.validation-banner button {
+  margin-left: 0.6rem;
+  font-family: var(--font-serif);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--rubric-red);
+  background: none;
+  border: 1px solid var(--rubric-red);
+  padding: 0.15rem 0.55rem;
+  cursor: pointer;
+}
+
+/* --- 표본 색인 바 --- */
+.specimen-bar {
+  margin-top: 0.9rem;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.83rem;
+}
+
+.specimen-heading {
+  color: var(--ink-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.specimen-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+}
+
+.specimen-item {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 1px dotted var(--rule-medium);
+  padding: 0.05rem 0;
+  font-family: var(--font-serif);
+  font-size: 0.83rem;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.specimen-item:hover {
+  color: var(--rubric-red);
+  border-bottom-color: var(--rubric-red);
+}
+
+/* --- 본문 2단 편집 그리드 (align-items: stretch 유지하여 스크롤 추적 보장) --- */
+.editorial-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 2.5rem;
+}
+
+.marginalia-column {
+  position: relative;
+}
+
+@media (max-width: 940px) {
+  .editorial-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- 표제 요약 --- */
+.entry-summary {
+  border-bottom: 3px double var(--rule-heavy);
+  padding-bottom: 1.1rem;
+  margin-bottom: 2rem;
+}
+
+.entry-number-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.3rem;
+}
+
+.entry-kicker {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--rubric-red);
+  text-transform: uppercase;
+}
+
+.compute-time {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.entry-canonical-num {
+  font-family: var(--font-mono);
+  font-size: 2.05rem;
+  font-weight: 600;
+  line-height: 1.28;
+  word-break: break-all;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-reading {
+  margin: 0.3rem 0 0;
+  font-size: 0.94rem;
+  color: var(--ink-secondary);
+}
+
+/* --- 섹션 및 순수 성질 목록 표 --- */
+.journal-section {
+  margin-bottom: 2.4rem;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  border-bottom: 1.5px solid var(--rule-heavy);
+  padding-bottom: 0.4rem;
+  margin-bottom: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.section-num {
+  font-family: var(--font-latin);
+  font-weight: 600;
+  font-size: 1.05rem;
+  color: var(--rubric-red);
+}
+
+.section-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.property-count-note {
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.section-latin {
+  font-family: var(--font-latin);
+  font-style: italic;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  margin-left: auto;
+}
+
+.worker-progress {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--rubric-red);
+}
+
+.section-guide {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.83rem;
+  color: var(--ink-muted);
+}
+
+.ledger-table {
+  margin: 0;
+  border-top: 1px solid var(--rule-light);
+}
+
+.ledger-row {
+  display: block;
+  padding: 0.65rem 0 0.75rem;
+  border-bottom: 1px solid var(--rule-light);
+}
+
+.ledger-row:last-child {
+  border-bottom: none;
+}
+
+.ledger-term {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  margin-bottom: 0.35rem;
+}
+
+.ledger-val {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 각 성질 이름 바로 옆(우측 열)에 항상 수식이 나란히 뜨는 2열 구조 (아래로 떨어지지 않음) */
+.prop-formula-item {
+  display: grid;
+  grid-template-columns: 195px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.28rem 0.15rem;
+  border-bottom: 1px dotted rgba(168, 161, 148, 0.45);
+}
+
+.prop-formula-item:last-child {
+  border-bottom: none;
+}
+
+@media (max-width: 560px) {
+  .prop-formula-item {
+    grid-template-columns: minmax(125px, max-content) minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+}
+
+/* 각 성질 이름 항목 (단정한 사전 표제어 스타일) */
+.prop-entry-btn {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0.05rem 0;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.32rem;
+  text-align: left;
+  justify-self: start;
+  border-bottom: 1px dashed var(--rule-medium);
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.prop-entry-btn::before {
+  content: "▪";
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.prop-entry-btn.is-notable {
+  color: var(--rubric-red);
+  font-weight: 600;
+  border-bottom-color: rgba(140, 39, 30, 0.45);
+}
+
+.prop-entry-btn.is-notable::before {
+  color: var(--rubric-red);
+}
+
+.prop-entry-btn:hover,
+.prop-entry-btn.active-term {
+  color: var(--rubric-red);
+  border-bottom: 1px solid var(--rubric-red);
+}
+
+.prop-formula-eq {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.prop-formula-eq sup,
+.prop-formula-eq sub {
+  font-size: 0.74em;
+  line-height: 0;
+}
+
+/* --- § 2. 소인수분해 연속 유도 과정 패널 --- */
+.factorization-panel {
+  padding-top: 0.5rem;
+}
+
+.factor-theater {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.factor-live-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.55rem 0.75rem;
+  background-color: var(--paper-elevated);
+  border: 1px solid var(--rule-light);
+}
+
+.factor-live-expr {
+  font-family: var(--font-mono);
+  font-size: 1.02rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  line-height: 1.55;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.factor-live-expr sup,
+.factor-step-item sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.factor-prime-confirmed {
+  color: var(--rubric-red);
+  font-weight: 600;
+}
+
+.factor-rem-composite {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  background-color: var(--paper-tint);
+  border: 1px dashed var(--rule-heavy);
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.factor-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+}
+
+.factor-ctrl-btn {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  color: var(--slate-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.factor-ctrl-btn:hover {
+  color: var(--rubric-red);
+}
+
+.factor-ladder {
+  background-color: var(--paper-elevated);
+  border-top: 1px solid var(--rule-medium);
+  border-bottom: 1px solid var(--rule-medium);
+  border-left: 2.5px solid var(--rubric-red);
+  padding: 0.6rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.83rem;
+}
+
+.factor-ladder-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--rule-light);
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.factor-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.factor-step-item {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.28rem 0;
+  border-bottom: 1px dotted var(--rule-light);
+  align-items: baseline;
+  animation: inkReveal 0.22s ease-out both;
+}
+
+.factor-step-item:last-child {
+  border-bottom: none;
+}
+
+.factor-step-badge {
+  color: var(--rubric-red);
+  font-weight: 600;
+  white-space: nowrap;
+  border-right: 1px solid var(--rule-medium);
+  padding-right: 0.5rem;
+}
+
+.factor-step-detail {
+  color: var(--ink-primary);
+  word-break: break-word;
+}
+
+.factor-step-item.is-final-step .factor-step-detail {
+  font-weight: 600;
+}
+
+.muted-note {
+  color: var(--ink-muted);
+  font-family: var(--font-serif);
+  font-size: 0.85rem;
+}
+
+@keyframes inkReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* --- 우측 스크롤 추적 주석란 (Marginalia) --- */
+.marginalia-sticky {
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-medium) transparent;
+  background-color: var(--paper-bg);
+  border-top: 2px solid var(--rule-heavy);
+  border-bottom: 1px solid var(--rule-heavy);
+  padding: 1rem 0.35rem 1.2rem 0;
+  transition: background-color 0.25s ease;
+}
+
+.marginalia-sticky.flash-highlight {
+  background-color: var(--paper-tint);
+}
+
+.marginalia-kicker {
+  display: block;
+  font-family: var(--font-latin);
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  color: var(--rubric-red);
+  margin-bottom: 0.3rem;
+}
+
+.marginalia-title {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.marginalia-symbol {
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.marginalia-body {
+  margin-top: 0.8rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule-light);
+  font-size: 0.88rem;
+}
+
+.marginalia-def {
+  margin: 0 0 0.65rem;
+  color: var(--ink-primary);
+}
+
+.marginalia-note {
+  margin: 0;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--rule-medium);
+  color: var(--ink-secondary);
+  font-size: 0.83rem;
+}
+
+.marginalia-index {
+  margin-top: 1.15rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule-light);
+}
+
+.marginalia-index-toggle {
+  width: 100%;
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0.1rem 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.marginalia-index-toggle:hover {
+  color: var(--rubric-red);
+}
+
+.index-latin {
+  font-family: var(--font-latin);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.toggle-State-label {
+  font-size: 0.76rem;
+  font-weight: 400;
+  color: var(--rubric-red);
+}
+
+.marginalia-index-list {
+  margin-top: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem 0.55rem;
+}
+
+.marginalia-index-list[hidden] {
+  display: none !important;
+}
+
+.index-chip {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-serif);
+  font-size: 0.79rem;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  border-bottom: 1px dotted var(--rule-medium);
+}
+
+.index-chip:hover,
+.index-chip.active {
+  color: var(--rubric-red);
+  border-bottom-color: var(--rubric-red);
+}
+
+/* --- 모바일·태블릿 하단 각주 서랍 --- */
+.footnote-drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background-color: var(--paper-elevated);
+  border-top: 2.5px solid var(--rule-heavy);
+  padding: 0.9rem 1.25rem 1.15rem;
+  box-shadow: 0 -2px 0 rgba(25, 24, 22, 0.08);
+}
+
+@media (min-width: 941px) {
+  .footnote-drawer {
+    display: none !important;
+  }
+}
+
+.footnote-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.3rem;
+}
+
+.footnote-kicker {
+  font-family: var(--font-latin);
+  font-size: 0.72rem;
+  letter-spacing: 0.09em;
+  color: var(--rubric-red);
+  font-weight: 600;
+}
+
+.footnote-close-btn {
+  appearance: none;
+  background: none;
+  border: 1px solid var(--rule-medium);
+  padding: 0.1rem 0.45rem;
+  font-family: var(--font-serif);
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.footnote-drawer-title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--rule-light);
+  margin-bottom: 0.45rem;
+}
+
+.footnote-title {
+  font-size: 0.96rem;
+  color: var(--ink-primary);
+}
+
+.footnote-symbol {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.footnote-def {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.footnote-note {
+  margin: 0;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--rubric-red);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 600px) {
+  .page-frame {
+    padding: 1.35rem 1.1rem 5.5rem;
+  }
+  .journal-title {
+    font-size: 1.75rem;
+  }
+  .inquiry-panel {
+    padding: 1rem 1rem;
+  }
+}
+

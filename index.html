@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>정수록</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page-frame">
+    <!-- 상단 학술지 서지(Masthead) 헤더 -->
+    <header class="masthead">
+      <div class="masthead-title-row">
+        <h1 class="journal-title">정수록</h1>
+
+        <!-- 두 가지 모드 전환기 (자연수 ℕ / 모든 정수 ℤ) -->
+        <fieldset class="domain-switch" aria-label="입력 정의역 선택">
+          <legend class="sr-only">정의역 모드</legend>
+          <button type="button" class="domain-btn active" id="modeNaturalBtn" data-mode="natural" aria-pressed="true">
+            <span class="domain-sym">ℕ</span>
+            <span class="domain-text">양의 정수 (n ≥ 1)</span>
+          </button>
+          <button type="button" class="domain-btn" id="modeIntegerBtn" data-mode="integer" aria-pressed="false">
+            <span class="domain-sym">ℤ</span>
+            <span class="domain-text">모든 정수 (음수·0 포함)</span>
+          </button>
+        </fieldset>
+      </div>
+    </header>
+
+    <!-- 입력 및 추천 수 색인 영역 -->
+    <section class="inquiry-panel" aria-label="정수 입력">
+      <div class="input-ledger-box">
+        <label for="numberInput" class="input-prefix">n =</label>
+        <input
+          type="text"
+          id="numberInput"
+          class="number-input"
+          inputmode="text"
+          autocomplete="off"
+          spellcheck="false"
+          value="1729"
+          placeholder="정수 또는 수식 입력 (예: 1729, 2^64 + 1, 40!)"
+        />
+        <div class="input-actions">
+          <div class="step-nav-group" role="group" aria-label="인접 정수 이동">
+            <button type="button" class="step-nav-btn" id="stepPrevBtn" title="이전 정수 (키보드 ↓)">−1</button>
+            <button type="button" class="step-nav-btn" id="stepNextBtn" title="다음 정수 (키보드 ↑)">+1</button>
+          </div>
+          <button type="button" class="text-action-btn" id="randomBtn">무작위 수</button>
+          <span class="sep-dot">·</span>
+          <button type="button" class="text-action-btn" id="clearBtn">초기화</button>
+        </div>
+      </div>
+
+      <div class="validation-banner" id="validationMsg" role="alert" hidden></div>
+
+      <!-- 흥미로운 수 색인 -->
+      <div class="specimen-bar" aria-label="예시 숫자">
+        <span class="specimen-heading">예시:</span>
+        <div class="specimen-list" id="specimenList"></div>
+      </div>
+    </section>
+
+    <!-- 본문 2단 레이아웃: 좌측 성질 목록 및 소인수분해 / 우측 스크롤 추적 용어 주석란 -->
+    <main class="editorial-grid" id="resultsContainer">
+      <div class="ledger-column">
+        <!-- 입력창이 비어 있을 때의 차분한 대기 안내 -->
+        <div class="empty-state-box" id="emptyStateBox" hidden>
+          정수를 입력하거나 위 예시를 선택하면 해당 수의 성질과 소인수분해 과정이 표시됩니다.
+        </div>
+
+        <div id="activeEntryContent">
+          <!-- 표제 요약 -->
+          <article class="entry-summary" id="entrySummary">
+          <div class="entry-number-line">
+            <span class="entry-kicker" id="entrySectionTag">INTEGER ENTRY</span>
+          </div>
+          <div class="entry-canonical-num" id="displayNumber">1,729</div>
+          <p class="entry-reading" id="displayReading">1,729</p>
+        </article>
+
+        <!-- § 1. 이 정수가 지닌 성질 목록 -->
+        <section class="journal-section" id="secProperties">
+          <div class="section-head">
+            <span class="section-num">§ 1</span>
+            <h2 class="section-title">이 정수의 성질</h2>
+            <span class="property-count-note" id="propertyCountNote"></span>
+            <span class="section-latin">Proprietates Numeri</span>
+          </div>
+          <dl class="ledger-table" id="tableProperties"></dl>
+        </section>
+
+        <!-- § 2. 단계별 연속 소인수분해 (|n| ≥ 2 일 때 표시, 끊김 없이 끝까지 수행) -->
+        <section class="journal-section" id="secFactorization">
+          <div class="section-head">
+            <span class="section-num">§ 2</span>
+            <h2 class="section-title">소인수분해 과정</h2>
+            <span class="worker-progress" id="deepLoadingIndicator" hidden>연속 인수분해 진행 중…</span>
+            <span class="section-latin">Factorizatio Continua</span>
+          </div>
+          <div class="factorization-panel" id="factorizationPanel"></div>
+        </section>
+        </div>
+      </div>
+
+      <!-- 우측 주석란 (스크롤을 따라다니는 수론 용어 해설 사전) -->
+      <aside class="marginalia-column" id="marginaliaAside" aria-label="수학 용어 주석 및 해설">
+        <div class="marginalia-sticky" id="marginaliaBox">
+          <div class="marginalia-header">
+            <span class="marginalia-kicker">DEF. &amp; SCHOLIA · 수론 용어 주석</span>
+            <h3 class="marginalia-title" id="glossaryTitle">하디–라마누잔 택시수 (Taxicab Number)</h3>
+            <div class="marginalia-symbol" id="glossarySymbol">a³ + b³</div>
+          </div>
+          <div class="marginalia-body">
+            <p class="marginalia-def" id="glossaryDef"></p>
+            <p class="marginalia-note" id="glossaryNote"></p>
+          </div>
+
+          <div class="marginalia-index">
+            <button type="button" class="marginalia-index-toggle" id="toggleGlossaryIndexBtn" aria-expanded="false">
+              <span>수론 성질 색인 <em class="index-latin">(Index Rerum)</em></span>
+              <span class="toggle-State-label" id="glossaryToggleLabel">펼치기 ▾</span>
+            </button>
+            <div class="marginalia-index-list" id="glossaryIndexList" hidden></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 모바일·태블릿 뷰포트 전용 하단 각주 서랍 -->
+    <aside class="footnote-drawer" id="mobileFootnoteDrawer" aria-live="polite" hidden>
+      <div class="footnote-drawer-head">
+        <span class="footnote-kicker">DEF. · 각주 해설</span>
+        <button type="button" class="footnote-close-btn" id="closeFootnoteBtn" aria-label="각주 닫기">닫기 ×</button>
+      </div>
+      <div class="footnote-drawer-title-row">
+        <strong class="footnote-title" id="mobileGlossaryTitle"></strong>
+        <span class="footnote-symbol" id="mobileGlossarySymbol"></span>
+      </div>
+      <p class="footnote-def" id="mobileGlossaryDef"></p>
+      <p class="footnote-note" id="mobileGlossaryNote"></p>
+    </aside>
+  </div>
+
+  <script src="glossary.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

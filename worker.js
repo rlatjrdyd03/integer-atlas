@@ -1,0 +1,2818 @@
+// Web Worker: 임의 정밀도 정수(BigInt) 순수 성질 + 수식 도출 근거 + 연속 비동기 소인수분해 엔진
+
+function __compendiumWorkerMain(workerScope) {
+  let currentJobId = 0;
+
+  function yieldSlice() {
+    return new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  function absBig(n) {
+    return n < 0n ? -n : n;
+  }
+
+  function gcd(a, b) {
+    a = absBig(a);
+    b = absBig(b);
+    while (b !== 0n) {
+      const t = a % b;
+      a = b;
+      b = t;
+    }
+    return a;
+  }
+
+  function lcmBig(a, b) {
+    if (a === 0n || b === 0n) return 0n;
+    return absBig((a / gcd(a, b)) * b);
+  }
+
+  function modPow(base, exp, mod) {
+    if (mod === 1n) return 0n;
+    let result = 1n;
+    base = ((base % mod) + mod) % mod;
+    while (exp > 0n) {
+      if ((exp & 1n) === 1n) result = (result * base) % mod;
+      exp >>= 1n;
+      base = (base * base) % mod;
+    }
+    return result;
+  }
+
+  function isqrt(n) {
+    if (n < 0n) throw new Error("Negative sqrt");
+    if (n < 2n) return n;
+    const bitLen = BigInt(n.toString(2).length);
+    let x = 1n << ((bitLen + 1n) >> 1n);
+    while (true) {
+      const y = (x + n / x) >> 1n;
+      if (y >= x) return x;
+      x = y;
+    }
+  }
+
+  function iroot(n, k) {
+    if (n === 0n || n === 1n) return { root: n, exact: true };
+    const kBig = BigInt(k);
+    const bitLen = n.toString(2).length;
+    const approxBits = Math.max(1, Math.ceil(bitLen / k));
+    let x = 1n << BigInt(approxBits);
+    const kMinus1 = kBig - 1n;
+    while (true) {
+      const xPow = x ** kMinus1;
+      const y = (kMinus1 * x + n / xPow) / kBig;
+      if (y >= x) {
+        while ((x + 1n) ** kBig <= n) x += 1n;
+        while (x ** kBig > n) x -= 1n;
+        return { root: x, exact: x ** kBig === n };
+      }
+      x = y;
+    }
+  }
+
+  const SMALL_PRIMES = [
+    2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n, 43n, 47n,
+    53n, 59n, 61n, 67n, 71n, 73n, 79n, 83n, 89n, 97n
+  ];
+
+  // 고도합성수(Highly Composite) 및 초과잉수(Superabundant) ≤ 10^18 수학적 전수 생성 (< 12ms)
+  const { HIGHLY_COMPOSITE_MAP, SUPERABUNDANT_MAP } = (function buildExtremalDivisorMaps() {
+    const LIMIT = 10n ** 18n;
+    const cands = [];
+    function dfs(pIdx, maxExp, curVal, curDivs, curSigma) {
+      cands.push({ val: curVal, divs: curDivs, sigma: curSigma });
+      if (pIdx >= SMALL_PRIMES.length) return;
+      const p = SMALL_PRIMES[pIdx];
+      let nextVal = curVal;
+      let pPowSum = 1n;
+      let pPow = 1n;
+      for (let e = 1; e <= maxExp; e++) {
+        nextVal *= p;
+        if (nextVal > LIMIT) break;
+        pPow *= p;
+        pPowSum += pPow;
+        dfs(pIdx + 1, e, nextVal, curDivs * BigInt(e + 1), curSigma * pPowSum);
+      }
+    }
+    dfs(0, 59, 1n, 1n, 1n);
+    cands.sort((a, b) => (a.val < b.val ? -1 : a.val > b.val ? 1 : 0));
+
+    const hcMap = new Map();
+    const saMap = new Map();
+    let maxDivs = 0n;
+    let bestSaVal = 1n;
+    let bestSaSigma = 0n;
+
+    for (const c of cands) {
+      if (c.divs > maxDivs) {
+        hcMap.set(c.val.toString(), { divs: c.divs, prevMax: maxDivs });
+        maxDivs = c.divs;
+      }
+      // c.sigma / c.val > bestSaSigma / bestSaVal  <=>  c.sigma * bestSaVal > bestSaSigma * c.val
+      if (c.sigma * bestSaVal > bestSaSigma * c.val) {
+        saMap.set(c.val.toString(), { sigma: c.sigma });
+        bestSaVal = c.val;
+        bestSaSigma = c.sigma;
+      }
+    }
+    return { HIGHLY_COMPOSITE_MAP: hcMap, SUPERABUNDANT_MAP: saMap };
+  })();
+
+  // 지연 초기화 캐시: 불가촉수(≤ 5000), 행운의 수(≤ 100000), 울람 수(≤ 25000)
+  let UNTOUCHABLE_SET = null;
+  function getUntouchableSet() {
+    if (UNTOUCHABLE_SET) return UNTOUCHABLE_SET;
+    const MAX_U = 5000;
+    const SIEVE_M = 350000;
+    const sArr = new Int32Array(SIEVE_M + 1);
+    const half = SIEVE_M >> 1;
+    for (let d = 1; d <= half; d++) {
+      for (let m = d << 1; m <= SIEVE_M; m += d) {
+        sArr[m] += d;
+      }
+    }
+    const touchable = new Uint8Array(MAX_U + 1);
+    for (let m = 2; m <= SIEVE_M; m++) {
+      const sm = sArr[m];
+      if (sm <= MAX_U) touchable[sm] = 1;
+    }
+    const primesU = [];
+    for (let i = 2; i <= MAX_U; i++) {
+      if (sArr[i] === 1) primesU.push(i);
+    }
+    for (let i = 0; i < primesU.length; i++) {
+      const p = primesU[i];
+      if (1 + p <= MAX_U) touchable[1 + p] = 1;
+      for (let j = i + 1; j < primesU.length; j++) {
+        const v = 1 + p + primesU[j];
+        if (v <= MAX_U) touchable[v] = 1;
+        else break;
+      }
+    }
+    UNTOUCHABLE_SET = new Set();
+    for (let n = 1; n <= MAX_U; n++) {
+      if (!touchable[n]) UNTOUCHABLE_SET.add(n);
+    }
+    return UNTOUCHABLE_SET;
+  }
+
+  let LUCKY_MAP = null;
+  function getLuckyMap() {
+    if (LUCKY_MAP) return LUCKY_MAP;
+    let arr = [];
+    for (let x = 1; x <= 100000; x += 2) arr.push(x);
+    let idx = 1;
+    while (idx < arr.length && arr[idx] <= arr.length) {
+      const step = arr[idx];
+      const next = [];
+      for (let i = 0; i < arr.length; i++) {
+        if ((i + 1) % step !== 0) next.push(arr[i]);
+      }
+      arr = next;
+      idx++;
+    }
+    LUCKY_MAP = new Map();
+    for (let i = 0; i < arr.length; i++) {
+      LUCKY_MAP.set(arr[i], i + 1);
+    }
+    return LUCKY_MAP;
+  }
+
+  let ULAM_MAP = null;
+  function getUlamMap() {
+    if (ULAM_MAP) return ULAM_MAP;
+    const MAX_ULAM = 25000;
+    const ways = new Uint8Array(MAX_ULAM + 1);
+    const firstTerm = new Int32Array(MAX_ULAM + 1);
+    const ulams = [1, 2];
+    ways[3] = 1;
+    firstTerm[3] = 1;
+    ULAM_MAP = new Map();
+    ULAM_MAP.set(1, null);
+    ULAM_MAP.set(2, null);
+    for (let cand = 3; cand <= MAX_ULAM; cand++) {
+      if (ways[cand] === 1) {
+        ULAM_MAP.set(cand, [firstTerm[cand], cand - firstTerm[cand]]);
+        for (let i = 0; i < ulams.length; i++) {
+          const s = ulams[i] + cand;
+          if (s <= MAX_ULAM) {
+            if (ways[s] < 2) ways[s]++;
+            if (ways[s] === 1) firstTerm[s] = ulams[i];
+          }
+        }
+        ulams.push(cand);
+      }
+    }
+    return ULAM_MAP;
+  }
+
+  // 페르마 소수 여부 판정: p = 2^(2^k) + 1 이면서 소수
+  function isFermatPrime(p) {
+    if (p < 3n) return false;
+    const m = p - 1n;
+    if ((m & (m - 1n)) !== 0n) return false;
+    const exp = m.toString(2).length - 1;
+    return exp > 0 && (exp & (exp - 1)) === 0;
+  }
+
+  // 비토션트 짝수 판정: φ(m) = n 인 자연수 해 m 존재 여부 역추적 백트래킹
+  function hasTotientSolution(n, allDivisors) {
+    if (n === 1n) return true;
+    if ((n & 1n) === 1n) return false;
+    if (!allDivisors) return true; // 약수 목록 생략된 거대 수는 보수적으로 패스
+    const candPrimes = [];
+    for (const d of allDivisors) {
+      const pCand = d + 1n;
+      if (isProbablePrime(pCand)) candPrimes.push(pCand);
+    }
+    candPrimes.sort((a, b) => (a > b ? -1 : a < b ? 1 : 0));
+
+    function dfs(idx, rem) {
+      if (rem === 1n) return true;
+      for (let i = idx; i < candPrimes.length; i++) {
+        const p = candPrimes[i];
+        const pm1 = p - 1n;
+        if (rem % pm1 === 0n) {
+          let r2 = rem / pm1;
+          while (true) {
+            if (dfs(i + 1, r2)) return true;
+            if (r2 % p !== 0n) break;
+            r2 /= p;
+          }
+        }
+      }
+      return false;
+    }
+    return dfs(0, n);
+  }
+
+  function isProbablePrime(n) {
+    if (n < 2n) return false;
+    for (const p of SMALL_PRIMES) {
+      if (n === p) return true;
+      if (n % p === 0n) return false;
+    }
+    let d = n - 1n;
+    let s = 0;
+    while ((d & 1n) === 0n) {
+      d >>= 1n;
+      s++;
+    }
+    const bases = [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n, 41n, 43n, 47n, 53n];
+    for (const a of bases) {
+      if (n <= a) break;
+      let x = modPow(a, d, n);
+      if (x === 1n || x === n - 1n) continue;
+      let composite = true;
+      for (let r = 1; r < s; r++) {
+        x = (x * x) % n;
+        if (x === n - 1n) {
+          composite = false;
+          break;
+        }
+      }
+      if (composite) return false;
+    }
+    return true;
+  }
+
+  function isPerfectSquare(n) {
+    if (n < 0n) return false;
+    const r = n & 15n;
+    if (r !== 0n && r !== 1n && r !== 4n && r !== 9n) return false;
+    const rt = isqrt(n);
+    return rt * rt === n;
+  }
+
+  function sumDecimalDigitsStr(s) {
+    let sum = 0n;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i) - 48;
+      if (c >= 0 && c <= 9) sum += BigInt(c);
+    }
+    return sum;
+  }
+
+  function formatKoreanReading(n) {
+    if (n === 0n) return "영(零)";
+    const isNeg = n < 0n;
+    const s = absBig(n).toString();
+    const units = ["", "만", "억", "조", "경", "해", "자", "양", "구", "간", "정", "재", "극", "항하사", "아승기", "나유타", "불가사의", "무량대수"];
+    if (s.length > units.length * 4) {
+      return `${isNeg ? "음(−) " : ""}10^${s.length - 1} 단위의 거대 정수 (${s.length}자리)`;
+    }
+    const chunks = [];
+    for (let i = s.length; i > 0; i -= 4) {
+      chunks.push(s.slice(Math.max(0, i - 4), i));
+    }
+    const parts = [];
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      const val = parseInt(chunks[i], 10);
+      if (val > 0) parts.push(`${val.toLocaleString("ko-KR")}${units[i]}`);
+    }
+    return (isNeg ? "음(−) " : "") + parts.join(" ");
+  }
+
+  // 수식 내부용 숫자 포맷터 (정식 수학 빼기 기호 − 및 쉼표 적용, 긴 수는 축약)
+  function fmtBig(val, maxLen = 22) {
+    const s = typeof val === "bigint" ? val.toString() : String(val);
+    const isNeg = s.startsWith("-");
+    const digs = isNeg ? s.slice(1) : s;
+    if (/^\d+$/.test(digs)) {
+      if (digs.length <= maxLen) {
+        return (isNeg ? "−" : "") + digs.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      }
+      return `${isNeg ? "−" : ""}${digs.slice(0, 9)}…${digs.slice(-5)}(${digs.length}자리)`;
+    }
+    return s;
+  }
+
+  function trimBigStr(s, maxLen = 24) {
+    return fmtBig(s, maxLen);
+  }
+
+  function sortFactors(map) {
+    return Array.from(map.entries())
+      .map(([pStr, exp]) => ({ p: BigInt(pStr), pStr, exp }))
+      .sort((a, b) => (a.p < b.p ? -1 : a.p > b.p ? 1 : 0));
+  }
+
+  // 내부 보조용 빠른 동기 인수분해
+  function quickSyncFactorize(n, limitMs = 200) {
+    const deadline = performance.now() + limitMs;
+    const map = new Map();
+    let rem = n;
+    function add(p) {
+      const k = p.toString();
+      map.set(k, (map.get(k) || 0) + 1);
+    }
+    while ((rem & 1n) === 0n) { add(2n); rem >>= 1n; }
+    while (rem % 3n === 0n) { add(3n); rem /= 3n; }
+    let d = 5n, st = 2n;
+    while (d <= 20000n && d * d <= rem) {
+      while (rem % d === 0n) { add(d); rem /= d; }
+      d += st; st = 6n - st;
+    }
+    if (rem === 1n) return { complete: true, factors: sortFactors(map) };
+    if (isProbablePrime(rem)) { add(rem); return { complete: true, factors: sortFactors(map) }; }
+
+    const stack = [rem];
+    while (stack.length > 0) {
+      if (performance.now() > deadline) return { complete: false, factors: [] };
+      const cur = stack.pop();
+      if (cur === 1n) continue;
+      if (isProbablePrime(cur)) { add(cur); continue; }
+      const sq = isqrt(cur);
+      if (sq * sq === cur) { stack.push(sq, sq); continue; }
+      let f = null;
+      for (let c = 1n; c <= 16n && !f; c++) {
+        let y = 2n, r = 1n, q = 1n, g = 1n, x = 2n, ys = 2n;
+        const m = 128n;
+        while (g === 1n) {
+          if (performance.now() > deadline) break;
+          x = y;
+          for (let i = 0n; i < r; i++) y = (y * y + c) % cur;
+          let k = 0n;
+          while (k < r && g === 1n) {
+            ys = y;
+            const lim = m < r - k ? m : r - k;
+            for (let i = 0n; i < lim; i++) {
+              y = (y * y + c) % cur;
+              q = (q * (x > y ? x - y : y - x)) % cur;
+            }
+            g = gcd(q, cur);
+            k += m;
+          }
+          r <<= 1n;
+        }
+        if (g === cur) {
+          do {
+            if (performance.now() > deadline) break;
+            ys = (ys * ys + c) % cur;
+            g = gcd(x > ys ? x - ys : ys - x, cur);
+          } while (g === 1n);
+        }
+        if (g > 1n && g < cur) f = g;
+      }
+      if (!f) return { complete: false, factors: [] };
+      stack.push(f, cur / f);
+    }
+    return { complete: true, factors: sortFactors(map) };
+  }
+
+  // --- 끊기지 않는 비동기 무제한 Brent–Pollard's Rho ---
+  async function pollardRhoContinuous(n, jobId, onHeartbeat) {
+    if ((n & 1n) === 0n) return 2n;
+    if (isProbablePrime(n)) return n;
+    const sq = isqrt(n);
+    if (sq * sq === n) return sq;
+
+    let lastYield = performance.now();
+    let lastBeat = lastYield;
+    let totalIters = 0;
+
+    for (let c = 1n; ; c++) {
+      let y = (c + 2n) % n;
+      if (y === 0n) y = 2n;
+      const m = 128n;
+      let g = 1n;
+      let r = 1n;
+      let q = 1n;
+      let x = y;
+      let ys = y;
+
+      while (g === 1n) {
+        if (jobId !== currentJobId) return null;
+        x = y;
+        for (let i = 0n; i < r; i++) {
+          y = (y * y + c) % n;
+          totalIters++;
+          if ((totalIters & 4095) === 0) {
+            const now = performance.now();
+            if (now - lastYield >= 55) {
+              if (onHeartbeat && now - lastBeat >= 350) {
+                lastBeat = now;
+                onHeartbeat(n, totalIters, c);
+              }
+              await yieldSlice();
+              lastYield = performance.now();
+              if (jobId !== currentJobId) return null;
+            }
+          }
+        }
+
+        let k = 0n;
+        while (k < r && g === 1n) {
+          if (jobId !== currentJobId) return null;
+          ys = y;
+          const limit = m < r - k ? m : r - k;
+          for (let i = 0n; i < limit; i++) {
+            y = (y * y + c) % n;
+            const diff = x > y ? x - y : y - x;
+            q = (q * diff) % n;
+            totalIters++;
+          }
+          g = gcd(q, n);
+          k += m;
+
+          const now = performance.now();
+          if (now - lastYield >= 55) {
+            if (onHeartbeat && now - lastBeat >= 350) {
+              lastBeat = now;
+              onHeartbeat(n, totalIters, c);
+            }
+            await yieldSlice();
+            lastYield = performance.now();
+            if (jobId !== currentJobId) return null;
+          }
+        }
+        r <<= 1n;
+      }
+
+      if (g === n) {
+        do {
+          ys = (ys * ys + c) % n;
+          const diff = x > ys ? x - ys : ys - x;
+          g = gcd(diff, n);
+          totalIters++;
+          if ((totalIters & 2047) === 0 && performance.now() - lastYield >= 55) {
+            await yieldSlice();
+            lastYield = performance.now();
+            if (jobId !== currentJobId) return null;
+          }
+        } while (g === 1n);
+      }
+
+      if (g > 1n && g < n) return g;
+    }
+  }
+
+  // --- 연속 완전 소인수분해 ---
+  async function factorizeContinuous(absN, isNeg, jobId, onLiveStep) {
+    const factors = new Map();
+    let rem = absN;
+    const signPrefix = isNeg ? "−1 × " : "";
+    let lastYield = performance.now();
+
+    function addFactor(p, count = 1) {
+      const key = p.toString();
+      factors.set(key, (factors.get(key) || 0) + count);
+    }
+
+    function currentExtractedExpr() {
+      const list = sortFactors(factors).map(f => (f.exp === 1 ? f.pStr : `${f.pStr}^${f.exp}`));
+      return list.length > 0 ? signPrefix + list.join(" × ") : (isNeg ? "−1" : "");
+    }
+
+    if ((rem & 1n) === 0n) {
+      let cnt = 0;
+      while ((rem & 1n) === 0n) { rem >>= 1n; cnt++; }
+      addFactor(2n, cnt);
+      onLiveStep({
+        extractedExpr: currentExtractedExpr(),
+        remainingStr: rem > 1n ? trimBigStr(rem, 26) : null,
+        statusNote: `2${cnt > 1 ? "^" + cnt : ""} 분리`
+      });
+    }
+    if (rem % 3n === 0n) {
+      let cnt = 0;
+      while (rem % 3n === 0n) { rem /= 3n; cnt++; }
+      addFactor(3n, cnt);
+      onLiveStep({
+        extractedExpr: currentExtractedExpr(),
+        remainingStr: rem > 1n ? trimBigStr(rem, 26) : null,
+        statusNote: `3${cnt > 1 ? "^" + cnt : ""} 분리`
+      });
+    }
+
+    let d = 5n;
+    let step = 2n;
+    const trialLimit = 500000n;
+    let loops = 0;
+    while (d <= trialLimit && d * d <= rem) {
+      if (rem % d === 0n) {
+        let cnt = 0;
+        while (rem % d === 0n) { rem /= d; cnt++; }
+        addFactor(d, cnt);
+        onLiveStep({
+          extractedExpr: currentExtractedExpr(),
+          remainingStr: rem > 1n ? trimBigStr(rem, 26) : null,
+          statusNote: `${d}${cnt > 1 ? "^" + cnt : ""} 분리`
+        });
+      }
+      d += step;
+      step = 6n - step;
+      loops++;
+      if ((loops & 8191) === 0 && performance.now() - lastYield >= 55) {
+        await yieldSlice();
+        lastYield = performance.now();
+        if (jobId !== currentJobId) return null;
+      }
+    }
+
+    if (rem === 1n) return sortFactors(factors);
+    if (isProbablePrime(rem)) {
+      addFactor(rem, 1);
+      return sortFactors(factors);
+    }
+
+    const stack = [rem];
+    while (stack.length > 0) {
+      if (jobId !== currentJobId) return null;
+      stack.sort((a, b) => (a > b ? -1 : a < b ? 1 : 0));
+      const cur = stack.pop();
+      if (cur === 1n) continue;
+
+      if (isProbablePrime(cur)) {
+        addFactor(cur, 1);
+        const remProd = stack.reduce((acc, v) => acc * v, 1n);
+        onLiveStep({
+          extractedExpr: currentExtractedExpr(),
+          remainingStr: remProd > 1n ? trimBigStr(remProd, 26) : null,
+          statusNote: `${trimBigStr(cur, 18)} ∈ ℙ 확정`
+        });
+        continue;
+      }
+
+      const sq = isqrt(cur);
+      if (sq * sq === cur) {
+        stack.push(sq, sq);
+        continue;
+      }
+
+      const factor = await pollardRhoContinuous(cur, jobId, (targetC, iters, polyC) => {
+        const remProd = stack.reduce((acc, v) => acc * v, cur);
+        onLiveStep({
+          extractedExpr: currentExtractedExpr(),
+          remainingStr: trimBigStr(remProd, 26),
+          statusNote: `Pollard ρ (${(iters / 1000).toFixed(0)}k회, c=${polyC})`
+        });
+      });
+
+      if (factor === null || jobId !== currentJobId) return null;
+      const cofactor = cur / factor;
+      stack.push(factor, cofactor);
+
+      const remProd = stack.reduce((acc, v) => acc * v, 1n);
+      onLiveStep({
+        extractedExpr: currentExtractedExpr(),
+        remainingStr: trimBigStr(remProd, 26),
+        statusNote: `${trimBigStr(factor, 14)} × ${trimBigStr(cofactor, 14)}`
+      });
+    }
+
+    return sortFactors(factors);
+  }
+
+  // --- 전체 유도 단계(나눗셈 사다리 — 수식 전용) 생성 ---
+  function buildFullDerivationSteps(absN, isNeg, sortedFactors, isPrimeAbs) {
+    if (absN < 2n || isPrimeAbs) return [];
+    const totalOmega = sortedFactors.reduce((acc, f) => acc + f.exp, 0);
+    const signPrefix = isNeg ? "−1 × " : "";
+
+    if (sortedFactors.length === 1 && sortedFactors[0].exp > 10) {
+      const { p, pStr, exp } = sortedFactors[0];
+      const r1 = absN / p;
+      const r2 = r1 / p;
+      const pDisp = fmtBig(pStr, 18);
+      return [
+        {
+          divisor: pStr,
+          action: `${fmtBig(absN, 26)} ÷ ${pDisp} = ${fmtBig(r1, 26)}`,
+          extractedExpr: signPrefix + pStr,
+          remainingExpr: fmtBig(r1, 26)
+        },
+        {
+          divisor: pStr,
+          action: `${fmtBig(r1, 26)} ÷ ${pDisp} = ${fmtBig(r2, 26)}`,
+          extractedExpr: signPrefix + `${pStr} × ${pStr}`,
+          remainingExpr: fmtBig(r2, 26)
+        },
+        {
+          divisor: `×${exp}회`,
+          action: `${fmtBig(absN, 24)} = ${pDisp}^${exp}`,
+          extractedExpr: signPrefix + `${pStr}^${exp}`,
+          remainingExpr: null,
+          isFinal: true
+        }
+      ];
+    }
+
+    const expandSingle = totalOmega <= 12 && absN.toString().length <= 60;
+    const chunks = [];
+    const canDivExact = absN.toString().length <= 500;
+
+    if (expandSingle) {
+      for (const { p, pStr, exp } of sortedFactors) {
+        for (let i = 0; i < exp; i++) {
+          chunks.push({ p, pStr, exp: 1, label: pStr, divisorVal: canDivExact ? p : null });
+        }
+      }
+    } else {
+      for (const { p, pStr, exp } of sortedFactors) {
+        const label = exp === 1 ? pStr : `${pStr}^${exp}`;
+        chunks.push({
+          p,
+          pStr,
+          exp,
+          label,
+          divisorVal: canDivExact ? p ** BigInt(exp) : null
+        });
+      }
+    }
+
+    const steps = [];
+    let curRem = absN;
+    const collected = [];
+    const loopLimit = chunks.length >= 2 ? chunks.length - 1 : 0;
+
+    for (let idx = 0; idx < loopLimit; idx++) {
+      const ch = chunks[idx];
+      const prevStr = curRem > 0n ? fmtBig(curRem, 26) : "몫";
+      let nextStr = "몫";
+      if (ch.divisorVal !== null && curRem > 0n) {
+        curRem = curRem / ch.divisorVal;
+        nextStr = fmtBig(curRem, 26);
+      } else {
+        curRem = 0n;
+      }
+      collected.push(ch.label);
+      steps.push({
+        divisor: ch.label,
+        action: `${prevStr} ÷ ${fmtBig(ch.label, 18)} = ${nextStr}`,
+        extractedExpr: signPrefix + collected.join(" × "),
+        remainingExpr: nextStr
+      });
+    }
+
+    const lastCh = chunks[chunks.length - 1];
+    const canonical = signPrefix + sortedFactors.map(f => (f.exp === 1 ? fmtBig(f.pStr, 20) : `${fmtBig(f.pStr, 20)}^${f.exp}`)).join(" × ");
+
+    steps.push({
+      divisor: "∈ ℙ",
+      action: lastCh.exp === 1
+        ? `${fmtBig(lastCh.label, 24)} ∈ ℙ  ⇒  ${canonical}`
+        : `${curRem > 0n ? fmtBig(curRem, 20) + " = " : ""}${lastCh.label}  ⇒  ${canonical}`,
+      extractedExpr: canonical,
+      remainingExpr: null,
+      isFinal: true
+    });
+
+    return steps;
+  }
+
+  // --- 1단계 즉시 성질 및 순수 수식 생성 ---
+  function collectFastProperties(n) {
+    const absN = absBig(n);
+    const isNeg = n < 0n;
+    const isZero = n === 0n;
+    const isPos = n > 0n;
+    const absStr = absN.toString(10);
+    const binStr = absN.toString(2);
+    const len = absStr.length;
+    const nDisp = fmtBig(n, 20);
+    const absDisp = fmtBig(absN, 20);
+
+    const groups = {
+      fundamental: [],
+      primeTraits: [],
+      algebraic: [],
+      digits: []
+    };
+
+    // 1) 부호·단수·홀짝·소수성
+    if (isPos) {
+      groups.fundamental.push({ name: "양의 정수 (자연수)", term: "sign", formula: `${nDisp} > 0  (${nDisp} ∈ ℕ)` });
+    } else if (isZero) {
+      groups.fundamental.push({ name: "영 (Zero)", term: "sign", formula: `n = 0` });
+    } else {
+      groups.fundamental.push({ name: "음의 정수", term: "sign", formula: `${nDisp} < 0  (${nDisp} ∈ ℤ⁻)` });
+    }
+
+    if (absN === 1n) {
+      groups.fundamental.push({
+        name: "단수 (가역원)",
+        term: "sign",
+        highlight: true,
+        formula: isPos ? `1 × 1 = 1` : `(−1) × (−1) = 1`
+      });
+    }
+
+    if ((absN & 1n) === 0n) {
+      const q = n / 2n;
+      const qStr = q < 0n ? `(${fmtBig(q, 18)})` : fmtBig(q, 18);
+      groups.fundamental.push({
+        name: "짝수",
+        term: "parity",
+        formula: `${nDisp} = 2 × ${qStr}  (≡ 0 mod 2)`
+      });
+    } else {
+      const q = (n - 1n) / 2n;
+      const qStr = q < 0n ? `(${fmtBig(q, 18)})` : fmtBig(q, 18);
+      groups.fundamental.push({
+        name: "홀수",
+        term: "parity",
+        formula: `${nDisp} = 2 × ${qStr} + 1  (≡ 1 mod 2)`
+      });
+    }
+
+    let isPrimeAbs = false;
+    if (absN >= 2n) {
+      isPrimeAbs = isProbablePrime(absN);
+      if (isPos) {
+        groups.fundamental.push({
+          name: isPrimeAbs ? "소수" : "합성수",
+          term: "primality",
+          highlight: isPrimeAbs,
+          id: isPrimeAbs ? "prime" : "composite",
+          formula: isPrimeAbs ? `양의 약수 = {1, ${nDisp}}` : `1 < d < ${nDisp} 인 약수 존재`
+        });
+      } else {
+        groups.fundamental.push({
+          name: isPrimeAbs ? "음의 소원 (−p)" : "음의 합성 정수",
+          term: "primality",
+          highlight: isPrimeAbs,
+          id: isPrimeAbs ? "neg_prime" : "neg_composite",
+          formula: isPrimeAbs ? `${nDisp} = −1 × ${absDisp}  (${absDisp} ∈ ℙ)` : `|${nDisp}| = ${absDisp} ∉ ℙ`
+        });
+      }
+    }
+
+    // 2) 소수 세부 성질 + 수식
+    if (isPos && isPrimeAbs && n <= 10n ** 300n) {
+      if (n === 2n) {
+        groups.primeTraits.push({ name: "유일한 짝수 소수", term: "primality", highlight: true, formula: `2 ∈ ℙ ∩ 2ℤ` });
+      } else if (n % 4n === 1n) {
+        groups.primeTraits.push({
+          name: "피타고라스 소수",
+          term: "pythagorean_gaussian_prime",
+          formula: `${nDisp} = 4 × ${fmtBig((n - 1n) / 4n, 16)} + 1  (≡ 1 mod 4)`
+        });
+      } else {
+        groups.primeTraits.push({
+          name: "가우스 소수",
+          term: "pythagorean_gaussian_prime",
+          formula: `${nDisp} = 4 × ${fmtBig((n - 3n) / 4n, 16)} + 3  (≡ 3 mod 4)`
+        });
+      }
+
+      if (n >= 3n) {
+        const tLow = n - 2n >= 2n && isProbablePrime(n - 2n);
+        const tHigh = isProbablePrime(n + 2n);
+        if (tLow || tHigh) {
+          const eq = tLow && tHigh
+            ? `(${fmtBig(n - 2n, 14)}, ${nDisp}, ${fmtBig(n + 2n, 14)}) ∈ ℙ³`
+            : tLow
+              ? `${nDisp} − 2 = ${fmtBig(n - 2n, 16)} ∈ ℙ`
+              : `${nDisp} + 2 = ${fmtBig(n + 2n, 16)} ∈ ℙ`;
+          groups.primeTraits.push({ name: "쌍둥이 소수", term: "twin_cousin_sexy", highlight: true, formula: eq });
+        }
+
+        const cLow = n - 4n >= 2n && isProbablePrime(n - 4n);
+        const cHigh = isProbablePrime(n + 4n);
+        if (cLow || cHigh) {
+          const eq = cLow
+            ? `${nDisp} − 4 = ${fmtBig(n - 4n, 16)} ∈ ℙ`
+            : `${nDisp} + 4 = ${fmtBig(n + 4n, 16)} ∈ ℙ`;
+          groups.primeTraits.push({ name: "사촌 소수", term: "twin_cousin_sexy", formula: eq });
+        }
+
+        const sLow = n - 6n >= 2n && isProbablePrime(n - 6n);
+        const sHigh = isProbablePrime(n + 6n);
+        if (sLow || sHigh) {
+          const eq = sLow
+            ? `${nDisp} − 6 = ${fmtBig(n - 6n, 16)} ∈ ℙ`
+            : `${nDisp} + 6 = ${fmtBig(n + 6n, 16)} ∈ ℙ`;
+          groups.primeTraits.push({ name: "섹시 소수", term: "twin_cousin_sexy", formula: eq });
+        }
+      }
+
+      if (isProbablePrime(2n * n + 1n)) {
+        groups.primeTraits.push({
+          name: "소피 제르맹 소수",
+          term: "sophie_safe_chen",
+          highlight: true,
+          formula: `2 × ${nDisp} + 1 = ${fmtBig(2n * n + 1n, 18)} ∈ ℙ`
+        });
+      }
+      if (n > 2n && isProbablePrime((n - 1n) / 2n)) {
+        groups.primeTraits.push({
+          name: "안전 소수",
+          term: "sophie_safe_chen",
+          highlight: true,
+          formula: `(${nDisp} − 1) ÷ 2 = ${fmtBig((n - 1n) / 2n, 18)} ∈ ℙ`
+        });
+      }
+
+      if (len >= 2) {
+        const revStr = absStr.split("").reverse().join("");
+        if (absStr === revStr) {
+          groups.primeTraits.push({
+            name: "회문 소수",
+            term: "emirp_palprime",
+            highlight: true,
+            formula: `${len <= 20 ? absStr : nDisp} = rev(${len <= 20 ? absStr : "n"}) ∈ ℙ`
+          });
+        } else {
+          const revVal = BigInt(revStr);
+          if (isProbablePrime(revVal)) {
+            groups.primeTraits.push({
+              name: "뒤집어도 소수 (Emirp)",
+              term: "emirp_palprime",
+              highlight: true,
+              formula: `rev(${len <= 18 ? absStr : "n"}) = ${fmtBig(revVal, 18)} ∈ ℙ`
+            });
+          }
+        }
+      }
+
+      if (((n + 1n) & n) === 0n) {
+        const exp = (n + 1n).toString(2).length - 1;
+        groups.primeTraits.push({
+          name: "메르센 소수",
+          term: "mersenne_fermat",
+          highlight: true,
+          formula: `M_${exp} = 2^${exp} − 1 = ${nDisp} ∈ ℙ`
+        });
+      }
+
+      if (n <= 10n ** 22n) {
+        const np2 = n + 2n;
+        if (isProbablePrime(np2)) {
+          groups.primeTraits.push({
+            name: "첸 소수",
+            term: "sophie_safe_chen",
+            formula: `${nDisp} + 2 = ${fmtBig(np2, 18)} ∈ ℙ`
+          });
+        } else {
+          const qf = quickSyncFactorize(np2, 120);
+          if (qf.complete) {
+            const om = qf.factors.reduce((a, x) => a + x.exp, 0);
+            if (om === 2) {
+              const semi = qf.factors.map(x => (x.exp === 2 ? `${fmtBig(x.pStr)}^2` : fmtBig(x.pStr))).join(" × ");
+              groups.primeTraits.push({
+                name: "첸 소수",
+                term: "sophie_safe_chen",
+                formula: `${nDisp} + 2 = ${semi}  (Ω = 2)`
+              });
+            }
+          }
+        }
+      }
+
+      if (n !== 2n && n !== 5n && n <= 10n ** 22n) {
+        const pm1 = n - 1n;
+        const pf = quickSyncFactorize(pm1, 150);
+        if (pf.complete) {
+          let isFull = true;
+          for (const { p: q } of pf.factors) {
+            if (modPow(10n, pm1 / q, n) === 1n) { isFull = false; break; }
+          }
+          if (isFull) {
+            groups.primeTraits.push({
+              name: "전임 순환소수",
+              term: "full_reptend",
+              highlight: true,
+              formula: `ord_{${nDisp}}(10) = ${nDisp} − 1 = ${fmtBig(pm1, 18)}`
+            });
+          }
+        }
+      }
+
+      // 좌절단·우절단·양방향 절단 소수 및 순환 소수 (두 자리 이상 소수)
+      if (len >= 2 && len <= 60) {
+        let isLeftTrunc = !absStr.includes("0");
+        const leftChain = [nDisp];
+        if (isLeftTrunc) {
+          for (let i = 1; i < len; i++) {
+            const sub = BigInt(absStr.slice(i));
+            if (!isProbablePrime(sub)) { isLeftTrunc = false; break; }
+            if (leftChain.length < 6) leftChain.push(fmtBig(sub));
+          }
+        }
+
+        let isRightTrunc = true;
+        const rightChain = [nDisp];
+        for (let i = 1; i < len; i++) {
+          const sub = BigInt(absStr.slice(0, len - i));
+          if (!isProbablePrime(sub)) { isRightTrunc = false; break; }
+          if (rightChain.length < 6) rightChain.push(fmtBig(sub));
+        }
+
+        if (isLeftTrunc && isRightTrunc) {
+          groups.primeTraits.push({
+            name: "양방향 절단 소수",
+            term: "truncatable_circular",
+            highlight: true,
+            formula: `${leftChain.join(", ")} ∈ ℙ  &  ${rightChain.join(", ")} ∈ ℙ`
+          });
+        } else if (isLeftTrunc) {
+          groups.primeTraits.push({
+            name: "좌절단 소수",
+            term: "truncatable_circular",
+            highlight: true,
+            formula: `${leftChain.join(" → ")}${len > 6 ? " → …" : ""} ∈ ℙ`
+          });
+        } else if (isRightTrunc) {
+          groups.primeTraits.push({
+            name: "우절단 소수",
+            term: "truncatable_circular",
+            highlight: true,
+            formula: `${rightChain.join(" → ")}${len > 6 ? " → …" : ""} ∈ ℙ`
+          });
+        }
+
+        // 순환 소수 (Circular Prime)
+        if (!absStr.includes("0") && len <= 40) {
+          let isCirc = true;
+          const rots = [nDisp];
+          for (let i = 1; i < len; i++) {
+            const rotStr = absStr.slice(i) + absStr.slice(0, i);
+            const rotVal = BigInt(rotStr);
+            if (!isProbablePrime(rotVal)) { isCirc = false; break; }
+            if (rots.length < 6 && rotStr !== absStr) rots.push(fmtBig(rotVal));
+          }
+          if (isCirc) {
+            groups.primeTraits.push({
+              name: "순환 소수",
+              term: "truncatable_circular",
+              highlight: true,
+              formula: `${rots.join(", ")}${len > 6 ? ", …" : ""} ∈ ℙ`
+            });
+          }
+        }
+      }
+
+      // 고립 소수 (Isolated Prime: p - 2 와 p + 2 가 모두 소수가 아닌 소수)
+      {
+        const lowP = n >= 4n && isProbablePrime(n - 2n);
+        const highP = isProbablePrime(n + 2n);
+        if (!lowP && !highP) {
+          groups.primeTraits.push({
+            name: "고립 소수",
+            term: "isolated_strong_prime",
+            formula: n === 2n ? `0, 4 ∉ ℙ` : `${fmtBig(n - 2n, 14)}, ${fmtBig(n + 2n, 14)} ∉ ℙ`
+          });
+        }
+      }
+
+      // 균형 소수 및 강소수 (Balanced & Strong Prime)
+      if (n >= 5n && n <= 10n ** 80n) {
+        let pPrev = null, pNext = null;
+        for (let c = n - 2n, steps = 0; c >= 3n && steps < 1500; c -= 2n, steps++) {
+          if (isProbablePrime(c)) { pPrev = c; break; }
+        }
+        for (let c = n + 2n, steps = 0; steps < 1500; c += 2n, steps++) {
+          if (isProbablePrime(c)) { pNext = c; break; }
+        }
+        if (pPrev !== null && pNext !== null) {
+          if (pPrev + pNext === 2n * n) {
+            groups.primeTraits.push({
+              name: "균형 소수",
+              term: "balanced_prime",
+              highlight: true,
+              formula: `(${fmtBig(pPrev, 14)} + ${fmtBig(pNext, 14)}) ÷ 2 = ${nDisp}`
+            });
+          } else if (n >= 11n && 2n * n > pPrev + pNext) {
+            groups.primeTraits.push({
+              name: "강소수",
+              term: "isolated_strong_prime",
+              formula: `${nDisp} > (${fmtBig(pPrev, 14)} + ${fmtBig(pNext, 14)}) ÷ 2`
+            });
+          }
+        }
+      }
+
+      // 와그스태프 소수 (Wagstaff Prime: (2^q + 1) / 3 = n, q는 홀수 소수)
+      if (n >= 3n) {
+        const wCand = 3n * n - 1n;
+        if ((wCand & (wCand - 1n)) === 0n) {
+          const qExp = BigInt(wCand.toString(2).length - 1);
+          if (qExp >= 3n && (qExp & 1n) === 1n && isProbablePrime(qExp)) {
+            groups.primeTraits.push({
+              name: "와그스태프 소수",
+              term: "wagstaff_prime",
+              highlight: true,
+              formula: `(2^${qExp} + 1) ÷ 3 = ${nDisp} ∈ ℙ  (${qExp} ∈ ℙ)`
+            });
+          }
+        }
+      }
+
+      // 팩토리얼 소수 (k! ± 1) 및 소수계승·유클리드 소수 (p# ± 1)
+      if (n <= 10n ** 300n) {
+        let f = 1n;
+        for (let k = 1n; k <= 200n; k++) {
+          f *= k;
+          if (f - 1n === n && k >= 3n) {
+            groups.primeTraits.push({ name: "팩토리얼 소수", term: "factorial_primorial_prime", highlight: true, formula: `${k}! − 1 = ${nDisp} ∈ ℙ` });
+            break;
+          }
+          if (f + 1n === n) {
+            groups.primeTraits.push({ name: "팩토리얼 소수", term: "factorial_primorial_prime", highlight: true, formula: `${k}! + 1 = ${nDisp} ∈ ℙ` });
+            break;
+          }
+          if (f - 1n > n) break;
+        }
+
+        let pm = 1n;
+        for (const sp of SMALL_PRIMES) {
+          pm *= sp;
+          if (pm + 1n === n) {
+            groups.primeTraits.push({ name: "유클리드 소수 (소수계승 소수)", term: "factorial_primorial_prime", highlight: true, formula: `${sp}# + 1 = ${nDisp} ∈ ℙ` });
+            break;
+          }
+          if (pm - 1n === n && sp >= 3n) {
+            groups.primeTraits.push({ name: "소수계승 소수", term: "factorial_primorial_prime", highlight: true, formula: `${sp}# − 1 = ${nDisp} ∈ ℙ` });
+            break;
+          }
+          if (pm - 1n > n) break;
+        }
+      }
+
+      // 윌슨 소수 & 비퍼리히 소수
+      if (n === 5n || n === 13n || n === 563n) {
+        groups.primeTraits.push({
+          name: "윌슨 소수",
+          term: "wilson_wieferich",
+          highlight: true,
+          formula: `(${nDisp} − 1)! ≡ −1 (mod ${nDisp}^2)`
+        });
+      }
+      if (n > 2n && n <= 10n ** 35n && modPow(2n, n - 1n, n * n) === 1n) {
+        groups.primeTraits.push({
+          name: "비퍼리히 소수",
+          term: "wilson_wieferich",
+          highlight: true,
+          formula: `2^(${nDisp} − 1) ≡ 1 (mod ${nDisp}^2)`
+        });
+      }
+
+      // 프로트 소수 (k * 2^m + 1, k odd, k < 2^m)
+      if (n >= 3n) {
+        let kPart = n - 1n;
+        let mExp = 0;
+        while ((kPart & 1n) === 0n) { kPart >>= 1n; mExp++; }
+        if (mExp >= 1 && kPart < (1n << BigInt(mExp))) {
+          groups.primeTraits.push({
+            name: "프로트 소수",
+            term: "proth_cullen_woodall",
+            formula: `${fmtBig(kPart, 12)} × 2^${mExp} + 1 = ${nDisp}  (${fmtBig(kPart, 10)} < 2^${mExp})`
+          });
+        }
+      }
+    }
+
+    // 3) 거듭제곱·도형수·수열 성질 + 수식
+    if (!isNeg && isPerfectSquare(absN)) {
+      const rt = isqrt(absN);
+      groups.algebraic.push({
+        name: "완전제곱수",
+        term: "powers",
+        highlight: absN > 1n,
+        formula: `${fmtBig(rt, 18)}^2 = ${nDisp}`
+      });
+    }
+    if (absN === 0n || absN === 1n || iroot(absN, 3).exact) {
+      const rt = absN <= 1n ? absN : iroot(absN, 3).root;
+      const baseDisp = isNeg && rt > 0n ? `(−${fmtBig(rt, 16)})` : fmtBig(rt, 16);
+      groups.algebraic.push({
+        name: "완전세제곱수",
+        term: "powers",
+        highlight: absN > 1n,
+        formula: `${baseDisp}^3 = ${nDisp}`
+      });
+    }
+    if (absN > 1n) {
+      const maxK = Math.min(binStr.length, 256);
+      for (let k = maxK; k >= 4; k--) {
+        if (isNeg && k % 2 === 0) continue;
+        const rt = iroot(absN, k);
+        if (rt.exact && rt.root > 1n) {
+          const baseDisp = isNeg ? `(−${fmtBig(rt.root, 14)})` : fmtBig(rt.root, 14);
+          groups.algebraic.push({
+            name: `완전 ${k}제곱수`,
+            term: "powers",
+            highlight: true,
+            formula: `${baseDisp}^${k} = ${nDisp}`
+          });
+          break;
+        }
+      }
+    }
+
+    // 두 양의 세제곱수의 합 / 택시수
+    if (isPos && len <= 13 && n >= 2n) {
+      const pairs = [];
+      let a = 1n;
+      while (true) {
+        const a3 = a * a * a;
+        if (a3 * 2n > n) break;
+        const rem = n - a3;
+        let b = BigInt(Math.round(Math.cbrt(Number(rem))));
+        if (b < 1n) b = 1n;
+        while ((b + 1n) ** 3n <= rem) b += 1n;
+        while (b ** 3n > rem) b -= 1n;
+        if (b >= a && b * b * b === rem) pairs.push(`${fmtBig(a)}^3 + ${fmtBig(b)}^3`);
+        a += 1n;
+      }
+      if (pairs.length > 0) {
+        const eq = `${pairs.join(" = ")} = ${nDisp}`;
+        if (n === 1729n) {
+          groups.algebraic.push({ name: "하디–라마누잔 택시수", term: "sum_of_cubes", highlight: true, formula: eq });
+        } else if (pairs.length >= 2) {
+          groups.algebraic.push({ name: "택시형 다중 세제곱 합 수", term: "sum_of_cubes", highlight: true, formula: eq });
+        } else {
+          groups.algebraic.push({ name: "두 양의 세제곱수의 합인 수", term: "sum_of_cubes", formula: eq });
+        }
+      }
+    }
+
+    // 다각수
+    if (isPos && n <= 10n ** 400n) {
+      const triVal = 8n * n + 1n;
+      if (isPerfectSquare(triVal)) {
+        const m = isqrt(triVal);
+        if ((m - 1n) % 2n === 0n) {
+          const k = (m - 1n) / 2n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "삼각수",
+            term: "polygonal",
+            formula: `T_${k.toString().length <= 8 ? k : "k"} = (${kStr} × ${fmtBig(k + 1n, 12)}) ÷ 2 = ${nDisp}`
+          });
+        }
+        if ((m + 1n) % 4n === 0n) {
+          const k = (m + 1n) / 4n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "육각수",
+            term: "polygonal",
+            formula: `H_${k.toString().length <= 8 ? k : "k"} = ${kStr} × (2×${kStr} − 1) = ${nDisp}`
+          });
+        }
+      }
+      const pentVal = 24n * n + 1n;
+      if (isPerfectSquare(pentVal)) {
+        const m = isqrt(pentVal);
+        if ((m + 1n) % 6n === 0n) {
+          const k = (m + 1n) / 6n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "오각수",
+            term: "polygonal",
+            formula: `${kStr} × (3×${kStr} − 1) ÷ 2 = ${nDisp}`
+          });
+        }
+      }
+      if ((4n * n - 1n) % 3n === 0n) {
+        const chVal = (4n * n - 1n) / 3n;
+        if (isPerfectSquare(chVal)) {
+          const m = isqrt(chVal);
+          if ((m + 1n) % 2n === 0n) {
+            const k = (m + 1n) / 2n;
+            const kStr = fmtBig(k, 12);
+            groups.algebraic.push({
+              name: "중심육각수",
+              term: "polygonal",
+              formula: `3 × ${kStr} × (${kStr} − 1) + 1 = ${nDisp}`
+            });
+          }
+        }
+      }
+
+      // 칠각수: k(5k - 3)/2 = n <=> 40n + 9 = m^2 & (m + 3) % 10 === 0
+      const heptVal = 40n * n + 9n;
+      if (isPerfectSquare(heptVal)) {
+        const m = isqrt(heptVal);
+        if ((m + 3n) % 10n === 0n) {
+          const k = (m + 3n) / 10n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "칠각수",
+            term: "spatial_figurate",
+            formula: `${kStr} × (5×${kStr} − 3) ÷ 2 = ${nDisp}`
+          });
+        }
+      }
+
+      // 팔각수: k(3k - 2) = n <=> 3n + 1 = m^2 & (m + 1) % 3 === 0
+      const octVal = 3n * n + 1n;
+      if (isPerfectSquare(octVal)) {
+        const m = isqrt(octVal);
+        if ((m + 1n) % 3n === 0n) {
+          const k = (m + 1n) / 3n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "팔각수",
+            term: "spatial_figurate",
+            formula: `${kStr} × (3×${kStr} − 2) = ${nDisp}`
+          });
+        }
+      }
+
+      // 별수 (중심십이각수): 6k(k - 1) + 1 = n <=> 24n + 12 = m^2 & (m + 6) % 12 === 0
+      const starVal = 24n * n + 12n;
+      if (isPerfectSquare(starVal)) {
+        const m = isqrt(starVal);
+        if ((m + 6n) % 12n === 0n) {
+          const k = (m + 6n) / 12n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "별수 (육각성수)",
+            term: "spatial_figurate",
+            highlight: n > 1n,
+            formula: `6 × ${kStr} × (${kStr} − 1) + 1 = ${nDisp}`
+          });
+        }
+      }
+
+      // 입체 도형수: 사면체수 k(k+1)(k+2)/6, 사각뿔수 k(k+1)(2k+1)/6, 팔면체수 k(2k^2+1)/3
+      {
+        const rtTet = iroot(6n * n, 3).root;
+        for (let k = rtTet > 2n ? rtTet - 2n : 1n; k <= rtTet + 2n; k++) {
+          if (k * (k + 1n) * (k + 2n) === 6n * n) {
+            const kStr = fmtBig(k, 10);
+            groups.algebraic.push({
+              name: "사면체수 (삼각뿔수)",
+              term: "spatial_figurate",
+              highlight: n > 1n,
+              formula: `(${kStr} × ${fmtBig(k + 1n, 10)} × ${fmtBig(k + 2n, 10)}) ÷ 6 = ${nDisp}`
+            });
+            break;
+          }
+        }
+
+        const rtPyr = iroot(3n * n, 3).root;
+        for (let k = rtPyr > 2n ? rtPyr - 2n : 1n; k <= rtPyr + 2n; k++) {
+          if (k * (k + 1n) * (2n * k + 1n) === 6n * n) {
+            const kStr = fmtBig(k, 10);
+            groups.algebraic.push({
+              name: "사각뿔수",
+              term: "spatial_figurate",
+              highlight: n > 1n,
+              formula: `1^2 + … + ${kStr}^2 = ${nDisp}`
+            });
+            break;
+          }
+        }
+
+        const rtOcta = iroot((3n * n) / 2n || 1n, 3).root;
+        for (let k = rtOcta > 2n ? rtOcta - 2n : 1n; k <= rtOcta + 2n; k++) {
+          if (k * (2n * k * k + 1n) === 3n * n) {
+            const kStr = fmtBig(k, 10);
+            groups.algebraic.push({
+              name: "팔면체수",
+              term: "spatial_figurate",
+              highlight: n > 1n,
+              formula: `${kStr} × (2×${kStr}^2 + 1) ÷ 3 = ${nDisp}`
+            });
+            break;
+          }
+        }
+      }
+    }
+
+    // 주요 수열
+    if (!isNeg) {
+      if (n === 0n) {
+        groups.algebraic.push({ name: "피보나치 수", term: "sequences_classic", formula: `F_0 = 0` });
+        groups.algebraic.push({ name: "펠 수", term: "sequences_classic", formula: `P_0 = 0` });
+      } else {
+        if ((n & (n - 1n)) === 0n) {
+          const exp = binStr.length - 1;
+          groups.algebraic.push({ name: "2의 거듭제곱수", term: "mersenne_fermat", highlight: true, formula: `2^${exp} = ${nDisp}` });
+        }
+        if (((n + 1n) & n) === 0n) {
+          const exp = (n + 1n).toString(2).length - 1;
+          groups.algebraic.push({ name: "메르센 수", term: "mersenne_fermat", highlight: true, formula: `M_${exp} = 2^${exp} − 1 = ${nDisp}` });
+        }
+        if (n >= 3n) {
+          const m = n - 1n;
+          if ((m & (m - 1n)) === 0n) {
+            const exp = m.toString(2).length - 1;
+            if (exp > 0 && (exp & (exp - 1)) === 0) {
+              const k = Math.log2(exp);
+              groups.algebraic.push({ name: "페르마 수", term: "mersenne_fermat", highlight: true, formula: `F_${k} = 2^(2^${k}) + 1 = ${nDisp}` });
+            }
+          }
+        }
+
+        if (n <= 10n ** 400n) {
+          if (isPerfectSquare(5n * n * n + 4n) || (5n * n * n >= 4n && isPerfectSquare(5n * n * n - 4n))) {
+            if (n === 1n) {
+              groups.algebraic.push({ name: "피보나치 수", term: "sequences_classic", formula: `F_1 = F_2 = 1` });
+            } else {
+              let a = 0n, b = 1n, idx = 1;
+              while (b < n && idx < 3000) { [a, b] = [b, a + b]; idx++; }
+              const prev2 = b - a;
+              const eq = b === n ? `F_${idx} = ${fmtBig(prev2, 12)} + ${fmtBig(a, 12)} = ${nDisp}` : `5n^2 ± 4 = □^2`;
+              groups.algebraic.push({ name: "피보나치 수", term: "sequences_classic", highlight: true, formula: eq });
+            }
+          }
+
+          if (isPerfectSquare(5n * n * n + 20n) || (5n * n * n >= 20n && isPerfectSquare(5n * n * n - 20n))) {
+            if (n === 2n) {
+              groups.algebraic.push({ name: "루카스 수", term: "sequences_classic", formula: `L_0 = 2` });
+            } else if (n === 1n) {
+              groups.algebraic.push({ name: "루카스 수", term: "sequences_classic", formula: `L_1 = 1` });
+            } else {
+              let a = 2n, b = 1n, idx = 1;
+              while (b < n && idx < 3000) { [a, b] = [b, a + b]; idx++; }
+              if (b === n) {
+                const prev2 = b - a;
+                groups.algebraic.push({
+                  name: "루카스 수",
+                  term: "sequences_classic",
+                  highlight: true,
+                  formula: `L_${idx} = ${fmtBig(prev2, 12)} + ${fmtBig(a, 12)} = ${nDisp}`
+                });
+              }
+            }
+          }
+
+          // 계승수
+          let fact = 1n;
+          for (let k = 1n; k <= 300n; k++) {
+            fact *= k;
+            if (fact === n) {
+              const chain = n === 1n
+                ? `0! = 1! = 1`
+                : k <= 5n
+                  ? `${k}! = ${Array.from({ length: Number(k) }, (_, i) => i + 1).join(" × ")} = ${nDisp}`
+                  : `${k}! = 1 × 2 × … × ${k} = ${nDisp}`;
+              groups.algebraic.push({ name: "계승수 (팩토리얼 수)", term: "sequences_classic", highlight: true, formula: chain });
+              break;
+            }
+            if (fact > n) break;
+          }
+
+          // 카탈랑 수
+          let cat = 1n;
+          for (let k = 1n; k <= 500n; k++) {
+            cat = (cat * 2n * (2n * k - 1n)) / (k + 1n);
+            if (cat === n) {
+              const eq = n === 1n ? `C_0 = C_1 = 1` : `C_${k} = ${2n * k}! ÷ (${k + 1n}! × ${k}!) = ${nDisp}`;
+              groups.algebraic.push({ name: "카탈랑 수", term: "sequences_classic", highlight: true, formula: eq });
+              break;
+            }
+            if (cat > n) break;
+          }
+
+          // 펠 수
+          if (n === 1n) {
+            groups.algebraic.push({ name: "펠 수", term: "sequences_classic", formula: `P_1 = 1` });
+          } else {
+            let p0 = 0n, p1 = 1n, pIdx = 1;
+            while (p1 < n && pIdx < 1500) { [p0, p1] = [p1, 2n * p1 + p0]; pIdx++; }
+            if (p1 === n) {
+              const prev0 = p1 - 2n * p0;
+              groups.algebraic.push({
+                name: "펠 수",
+                term: "sequences_classic",
+                formula: `P_${pIdx} = 2×${fmtBig(p0, 12)} + ${fmtBig(prev0, 12)} = ${nDisp}`
+              });
+            }
+          }
+
+          // 모츠킨 수
+          if (n === 1n) {
+            groups.algebraic.push({ name: "모츠킨 수", term: "sequences_classic", formula: `M_0 = M_1 = 1` });
+          } else {
+            let mPrev = 1n, mCur = 1n;
+            for (let k = 2n; k <= 800n; k++) {
+              const mNext = ((2n * k + 1n) * mCur + (3n * k - 3n) * mPrev) / (k + 2n);
+              mPrev = mCur; mCur = mNext;
+              if (mCur === n) {
+                groups.algebraic.push({ name: "모츠킨 수", term: "sequences_classic", formula: `M_${k} = ${nDisp}` });
+                break;
+              }
+              if (mCur > n) break;
+            }
+          }
+
+          // 벨 수
+          if (n <= 10n ** 200n) {
+            if (n === 1n) {
+              groups.algebraic.push({ name: "벨 수", term: "sequences_classic", formula: `B_0 = B_1 = 1` });
+            } else {
+              let row = [1n];
+              for (let k = 2; k <= 220; k++) {
+                const nextRow = [row[row.length - 1]];
+                for (let j = 0; j < row.length; j++) nextRow.push(nextRow[j] + row[j]);
+                row = nextRow;
+                if (row[0] === n) {
+                  groups.algebraic.push({ name: "벨 수", term: "sequences_classic", highlight: true, formula: `B_${k} = ${nDisp}` });
+                  break;
+                }
+                if (row[0] > n) break;
+              }
+            }
+          }
+
+          // 소수계승수
+          let primorial = 1n;
+          const usedP = [];
+          for (const sp of SMALL_PRIMES) {
+            primorial *= sp;
+            usedP.push(sp.toString());
+            if (primorial === n) {
+              const prodTxt = usedP.length <= 6 ? usedP.join(" × ") : `2 × 3 × … × ${sp}`;
+              groups.algebraic.push({
+                name: "소수계승수",
+                term: "sequences_classic",
+                highlight: true,
+                formula: `${sp}# = ${prodTxt} = ${nDisp}`
+              });
+              break;
+            }
+            if (primorial > n) break;
+          }
+
+          // 쿨렌 수 (k * 2^k + 1) & 우달 수 (k * 2^k - 1)
+          for (let k = 1n; k <= 1400n; k++) {
+            const kPow = k * (1n << k);
+            if (kPow - 1n > n && kPow + 1n > n) break;
+            if (kPow + 1n === n) {
+              groups.algebraic.push({
+                name: isPrimeAbs ? "쿨렌 소수" : "쿨렌 수",
+                term: "proth_cullen_woodall",
+                highlight: true,
+                formula: `C_${k} = ${k} × 2^${k} + 1 = ${nDisp}`
+              });
+            }
+            if (kPow - 1n === n) {
+              groups.algebraic.push({
+                name: isPrimeAbs ? "우달 소수" : "우달 수",
+                term: "proth_cullen_woodall",
+                highlight: n > 1n,
+                formula: `W_${k} = ${k} × 2^${k} − 1 = ${nDisp}`
+              });
+            }
+          }
+
+          // 트리보나치 수 (0, 1, 1, 2, 4, 7, 13, 24, 44, 81...)
+          if (n === 1n) {
+            groups.algebraic.push({ name: "트리보나치 수", term: "extended_sequences", formula: `T_1 = T_2 = 1` });
+          } else {
+            let t0 = 0n, t1 = 1n, t2 = 1n, tIdx = 2;
+            while (t2 < n && tIdx < 2000) {
+              [t0, t1, t2] = [t1, t2, t0 + t1 + t2];
+              tIdx++;
+            }
+            if (t2 === n) {
+              const prev0 = t2 - t1 - t0;
+              groups.algebraic.push({
+                name: "트리보나치 수",
+                term: "extended_sequences",
+                highlight: true,
+                formula: `T_${tIdx} = ${fmtBig(prev0, 10)} + ${fmtBig(t0, 10)} + ${fmtBig(t1, 10)} = ${nDisp}`
+              });
+            }
+          }
+
+          // 파도반 수 (1, 1, 1, 2, 2, 3, 4, 5, 7, 9, 12, 16, 21, 28...)
+          if (n === 1n) {
+            groups.algebraic.push({ name: "파도반 수", term: "extended_sequences", formula: `Pad_0 = 1` });
+          } else {
+            let a0 = 1n, a1 = 1n, a2 = 1n, pIdx = 2;
+            while (a2 < n && pIdx < 3000) {
+              [a0, a1, a2] = [a1, a2, a0 + a1];
+              pIdx++;
+            }
+            if (a2 === n) {
+              const prev0 = a2 - a0;
+              groups.algebraic.push({
+                name: "파도반 수",
+                term: "extended_sequences",
+                formula: `Pad_${pIdx} = ${fmtBig(prev0, 10)} + ${fmtBig(a0, 10)} = ${nDisp}`
+              });
+            }
+          }
+
+          // 교란순열 수 (!k: 1, 0, 1, 2, 9, 44, 265, 1854...)
+          if (n === 1n) {
+            groups.algebraic.push({ name: "교란순열 수", term: "extended_sequences", formula: `!0 = !2 = 1` });
+          } else {
+            let der = 1n; // !2 = 1
+            for (let k = 3n; k <= 300n; k++) {
+              der = k * der + (k % 2n === 0n ? 1n : -1n);
+              if (der === n) {
+                groups.algebraic.push({
+                  name: "교란순열 수",
+                  term: "extended_sequences",
+                  highlight: true,
+                  formula: `!${k} = ${k} × !${k - 1n} ${k % 2n === 0n ? "+ 1" : "− 1"} = ${nDisp}`
+                });
+                break;
+              }
+              if (der > n) break;
+            }
+          }
+
+          // 이중계승 (k!!, k >= 4), 초계승 (∏ i!), 과잉계승 (∏ i^i)
+          if (n >= 3n) {
+            // 홀수 이중계승: 1 * 3 * 5 * ...
+            let dfOdd = 1n;
+            for (let k = 3n; k <= 599n; k += 2n) {
+              dfOdd *= k;
+              if (dfOdd === n && k >= 5n) {
+                groups.algebraic.push({
+                  name: "이중계승수",
+                  term: "extended_sequences",
+                  highlight: true,
+                  formula: `${k}!! = 1 × 3 × … × ${k} = ${nDisp}`
+                });
+                break;
+              }
+              if (dfOdd > n) break;
+            }
+            // 짝수 이중계승: 2 * 4 * 6 * ...
+            let dfEven = 2n;
+            for (let k = 4n; k <= 600n; k += 2n) {
+              dfEven *= k;
+              if (dfEven === n) {
+                groups.algebraic.push({
+                  name: "이중계승수",
+                  term: "extended_sequences",
+                  highlight: true,
+                  formula: `${k}!! = 2 × 4 × … × ${k} = ${nDisp}`
+                });
+                break;
+              }
+              if (dfEven > n) break;
+            }
+
+            // 초계승 (1! * 2! * ... * k!, k >= 3)
+            let curF = 2n, sfVal = 2n;
+            for (let k = 3n; k <= 45n; k++) {
+              curF *= k;
+              sfVal *= curF;
+              if (sfVal === n) {
+                groups.algebraic.push({
+                  name: "초계승수",
+                  term: "extended_sequences",
+                  highlight: true,
+                  formula: `1! × 2! × … × ${k}! = ${nDisp}`
+                });
+                break;
+              }
+              if (sfVal > n) break;
+            }
+
+            // 과잉계승 (1^1 * 2^2 * ... * k^k, k >= 2)
+            let hfVal = 1n;
+            for (let k = 2n; k <= 50n; k++) {
+              hfVal *= k ** k;
+              if (hfVal === n) {
+                groups.algebraic.push({
+                  name: "과잉계승수",
+                  term: "extended_sequences",
+                  highlight: true,
+                  formula: `1^1 × 2^2${k > 2n ? ` × … × ${k}^${k}` : ""} = ${nDisp}`
+                });
+                break;
+              }
+              if (hfVal > n) break;
+            }
+          }
+
+          // 게으른 케이터러 수 (중심다각수: k(k+1)/2 + 1 = n)
+          {
+            const lcVal = 8n * (n - 1n) + 1n;
+            if (lcVal >= 1n && isPerfectSquare(lcVal)) {
+              const m = isqrt(lcVal);
+              if ((m - 1n) % 2n === 0n) {
+                const k = (m - 1n) / 2n;
+                const kStr = fmtBig(k, 12);
+                groups.algebraic.push({
+                  name: "게으른 케이터러 수",
+                  term: "cake_caterer",
+                  formula: `(${kStr} × ${fmtBig(k + 1n, 12)}) ÷ 2 + 1 = ${nDisp}`
+                });
+              }
+            }
+          }
+
+          // 케이크 수 ((k^3 + 5k + 6) / 6 = n)
+          {
+            const rtCk = n >= 2n ? iroot(6n * n, 3).root : 0n;
+            for (let k = rtCk > 2n ? rtCk - 2n : 0n; k <= rtCk + 2n; k++) {
+              if (k * k * k + 5n * k + 6n === 6n * n) {
+                const kStr = fmtBig(k, 10);
+                groups.algebraic.push({
+                  name: "케이크 수",
+                  term: "cake_caterer",
+                  formula: `(${kStr}^3 + 5×${kStr} + 6) ÷ 6 = ${nDisp}`
+                });
+                break;
+              }
+            }
+          }
+
+          // 야콥스탈 수 ((2^k - (-1)^k) / 3 = n)
+          {
+            const c1 = 3n * n + 1n; // k 짝수: 2^k = 3n + 1
+            const c2 = 3n * n - 1n; // k 홀수: 2^k = 3n - 1
+            if ((c1 & (c1 - 1n)) === 0n) {
+              const k = c1.toString(2).length - 1;
+              if (k % 2 === 0) {
+                groups.algebraic.push({
+                  name: "야콥스탈 수",
+                  term: "jacobsthal_schroder",
+                  formula: `J_${k} = (2^${k} − 1) ÷ 3 = ${nDisp}`
+                });
+              }
+            } else if (c2 > 0n && (c2 & (c2 - 1n)) === 0n) {
+              const k = c2.toString(2).length - 1;
+              if (k % 2 === 1) {
+                groups.algebraic.push({
+                  name: "야콥스탈 수",
+                  term: "jacobsthal_schroder",
+                  formula: `J_${k} = (2^${k} + 1) ÷ 3 = ${nDisp}`
+                });
+              }
+            }
+          }
+
+          // 슈뢰더 수 (S_0=1, S_1=2, (k+1)S_k = (6k-3)S_{k-1} - (k-2)S_{k-2})
+          if (n === 1n || n === 2n) {
+            groups.algebraic.push({
+              name: "슈뢰더 수",
+              term: "jacobsthal_schroder",
+              formula: n === 1n ? `Sch_0 = 1` : `Sch_1 = 2`
+            });
+          } else if (n <= 10n ** 250n) {
+            let s0 = 1n, s1 = 2n;
+            for (let k = 2n; k <= 400n; k++) {
+              const s2 = ((6n * k - 3n) * s1 - (k - 2n) * s0) / (k + 1n);
+              s0 = s1; s1 = s2;
+              if (s1 === n) {
+                groups.algebraic.push({
+                  name: "슈뢰더 수",
+                  term: "jacobsthal_schroder",
+                  highlight: true,
+                  formula: `Sch_${k} = ${nDisp}`
+                });
+                break;
+              }
+              if (s1 > n) break;
+            }
+          }
+
+          // 델라누아 중앙수 (D_0=1, D_1=3, k D_k = 3(2k-1)D_{k-1} - (k-1)D_{k-2})
+          if (n === 1n || n === 3n) {
+            groups.algebraic.push({
+              name: "델라누아 중앙수",
+              term: "jacobsthal_schroder",
+              formula: n === 1n ? `Del_0 = 1` : `Del_1 = 3`
+            });
+          } else if (n <= 10n ** 250n) {
+            let d0 = 1n, d1 = 3n;
+            for (let k = 2n; k <= 400n; k++) {
+              const d2 = (3n * (2n * k - 1n) * d1 - (k - 1n) * d0) / k;
+              d0 = d1; d1 = d2;
+              if (d1 === n) {
+                groups.algebraic.push({
+                  name: "델라누아 중앙수",
+                  term: "jacobsthal_schroder",
+                  highlight: true,
+                  formula: `Del_${k} = ${nDisp}`
+                });
+                break;
+              }
+              if (d1 > n) break;
+            }
+          }
+
+          // 행운의 수 (Lucky Number <= 100,000) & 울람 수 (Ulam Number <= 25,000)
+          if (n <= 100000n) {
+            const numVal = Number(n);
+            if (numVal % 2 === 1) {
+              const lMap = getLuckyMap();
+              if (lMap.has(numVal)) {
+                groups.algebraic.push({
+                  name: "행운의 수",
+                  term: "lucky_ulam",
+                  formula: `Lucky_${lMap.get(numVal)} = ${nDisp}`
+                });
+              }
+            }
+            if (numVal <= 25000) {
+              const uMap = getUlamMap();
+              if (uMap.has(numVal)) {
+                const pair = uMap.get(numVal);
+                groups.algebraic.push({
+                  name: "울람 수",
+                  term: "lucky_ulam",
+                  highlight: numVal >= 11,
+                  formula: pair ? `${fmtBig(pair[0])} + ${fmtBig(pair[1])} = ${nDisp}  (유일 쌍합)` : `U_${numVal} = ${numVal}`
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 4) 자릿수 및 이진 성질 + 수식
+    let digitSum = 0n;
+    let digitProd = 1n;
+    let digitSqSum = 0n;
+    const freq = new Array(10).fill(0);
+    for (let i = 0; i < len; i++) {
+      const d = absStr.charCodeAt(i) - 48;
+      freq[d]++;
+      const dBig = BigInt(d);
+      digitSum += dBig;
+      digitProd *= dBig;
+      digitSqSum += dBig * dBig;
+    }
+
+    if (!isNeg && absStr === absStr.split("").reverse().join("")) {
+      groups.digits.push({
+        name: "10진 회문수",
+        term: "palindrome",
+        highlight: len >= 2,
+        formula: len <= 22 ? `${absStr} = rev(${absStr})` : `d_1d_2…d_k = d_k…d_2d_1`
+      });
+
+      // 초회문수 (Super-palindrome: n도 회문수이고 √n도 회문수인 완전제곱수)
+      if (isPos && isPerfectSquare(absN)) {
+        const rtStr = isqrt(absN).toString();
+        if (rtStr === rtStr.split("").reverse().join("")) {
+          groups.digits.push({
+            name: "초회문수",
+            term: "undulating_superpal",
+            highlight: len >= 3,
+            formula: `${fmtBig(rtStr, 14)}^2 = ${nDisp},  ${len <= 14 ? rtStr : "√n"} = rev(${len <= 14 ? rtStr : "√n"})`
+          });
+        }
+      }
+    }
+
+    // 파동수 (Undulating Number: 3자리 이상에서 abab... 두 숫자 교차 반복)
+    if (isPos && len >= 3 && absStr[0] !== absStr[1]) {
+      let isUndul = true;
+      for (let i = 2; i < len; i++) {
+        if (absStr[i] !== absStr[i % 2]) {
+          isUndul = false;
+          break;
+        }
+      }
+      if (isUndul) {
+        groups.digits.push({
+          name: "파동수",
+          term: "undulating_superpal",
+          highlight: len >= 4,
+          formula: `${len <= 16 ? absStr : absStr.slice(0, 12) + "…"}  (${absStr[0]} ↔ ${absStr[1]} 교차)`
+        });
+      }
+    }
+
+    // 셀프 넘버 (자가수, Self / Colombian Number: m + S_10(m) = n 인 생성자 m 없음)
+    if (isPos && len <= 400) {
+      const maxDigitSum = BigInt(9 * len);
+      const startM = n > maxDigitSum ? n - maxDigitSum : 1n;
+      let hasGen = false;
+      for (let m = startM; m < n; m++) {
+        if (m + sumDecimalDigitsStr(m.toString()) === n) {
+          hasGen = true;
+          break;
+        }
+      }
+      if (!hasGen) {
+        groups.digits.push({
+          name: "셀프 넘버 (자가수)",
+          term: "self_number",
+          highlight: len >= 2,
+          formula: `∀m ∈ ℕ : m + S_10(m) ≠ ${nDisp}`
+        });
+      }
+    }
+
+    // 순환수 (Cyclic Number: 2n .. len*n 이 모두 원형 회전 문자열이고 (len+1)n = 10^len - 1)
+    if (isPos && len >= 2 && len <= 100) {
+      const doubled = absStr + absStr;
+      let isCyclic = (n * BigInt(len + 1)) === (10n ** BigInt(len) - 1n);
+      if (isCyclic) {
+        for (let mult = 2n; mult <= BigInt(len); mult++) {
+          const prodStr = (n * mult).toString().padStart(len, "0");
+          if (prodStr.length !== len || !doubled.includes(prodStr)) {
+            isCyclic = false;
+            break;
+          }
+        }
+      }
+      if (isCyclic) {
+        groups.digits.push({
+          name: "순환수",
+          term: "cyclic_number",
+          highlight: true,
+          formula: `${nDisp} × 2 = ${fmtBig(n * 2n)},  × 3 = ${fmtBig(n * 3n)},  × ${len + 1} = ${"9".repeat(Math.min(len, 12))}${len > 12 ? "…" : ""}`
+        });
+      }
+    }
+
+    // 리크렐 후보수 (Lychrel Candidate: 뒤집어 더하기 60회 동안 회문수 미도달)
+    if (isPos && n >= 10n && len <= 25) {
+      let curL = n;
+      let reachedPal = false;
+      let firstStepStr = "";
+      for (let iter = 1; iter <= 60; iter++) {
+        const s = curL.toString();
+        const rev = BigInt(s.split("").reverse().join(""));
+        curL = curL + rev;
+        if (iter === 1) firstStepStr = fmtBig(curL, 14);
+        const cs = curL.toString();
+        if (cs === cs.split("").reverse().join("")) {
+          reachedPal = true;
+          break;
+        }
+      }
+      if (!reachedPal) {
+        groups.digits.push({
+          name: "리크렐 후보수",
+          term: "lychrel",
+          highlight: true,
+          formula: `${nDisp} + rev(${nDisp}) = ${firstStepStr} → … (60회 회문 미도달)`
+        });
+      }
+    }
+    if (!isNeg && binStr === binStr.split("").reverse().join("")) {
+      groups.digits.push({
+        name: "2진 회문수",
+        term: "palindrome",
+        formula: binStr.length <= 26 ? `${binStr}₂ = rev(${binStr}₂)` : `bin(n) = rev(bin(n))`
+      });
+    }
+    if (isPos && digitSum > 0n && n % digitSum === 0n) {
+      const qHarshad = n / digitSum;
+      const sumLhs = len <= 12 ? absStr.split("").join(" + ") : `S_10(${nDisp})`;
+      groups.digits.push({
+        name: "하샤드 수",
+        term: "harshad",
+        highlight: len >= 2,
+        formula: `${sumLhs} = ${fmtBig(digitSum)},  ${nDisp} ÷ ${fmtBig(digitSum)} = ${fmtBig(qHarshad, 18)}`
+      });
+
+      // 모란 수 (Moran Number: n / digitSum 이 소수)
+      if (qHarshad >= 2n && len <= 300 && isProbablePrime(qHarshad)) {
+        groups.digits.push({
+          name: "모란 수",
+          term: "zuckerman_moran",
+          highlight: true,
+          formula: `${nDisp} ÷ ${fmtBig(digitSum)} = ${fmtBig(qHarshad, 18)} ∈ ℙ`
+        });
+      }
+    }
+
+    // 주케르만 수 (Zuckerman Number: 자릿수의 곱으로 나누어떨어지는 자연수)
+    if (isPos && digitProd > 0n && len <= 100 && n % digitProd === 0n) {
+      const prodLhs = len <= 10 ? absStr.split("").join(" × ") : `∏ d_i`;
+      groups.digits.push({
+        name: "주케르만 수",
+        term: "zuckerman_moran",
+        highlight: len >= 2,
+        formula: `${prodLhs} = ${fmtBig(digitProd, 14)},  ${nDisp} ÷ ${fmtBig(digitProd, 14)} = ${fmtBig(n / digitProd, 16)}`
+      });
+    }
+
+    // 팩토리온 (Factorion: 각 자릿수 계승의 합 = n, 최대 7자리 이하에서만 존재)
+    if (isPos && len <= 8) {
+      const DIGIT_FACTS = [1n, 1n, 2n, 6n, 24n, 120n, 720n, 5040n, 40320n, 362880n];
+      let fSum = 0n;
+      for (let i = 0; i < len; i++) fSum += DIGIT_FACTS[absStr.charCodeAt(i) - 48];
+      if (fSum === n) {
+        groups.digits.push({
+          name: "팩토리온",
+          term: "factorion_munchhausen",
+          highlight: true,
+          formula: `${absStr.split("").map(c => c + "!").join(" + ")} = ${nDisp}`
+        });
+      }
+    }
+
+    // 뮌하우젠 수 (Münchhausen Number: ∑ d^d = n, 0^0 = 1 정통 규약 기준 1, 3435)
+    if (isPos && len <= 11 && !absStr.includes("0")) {
+      const SELF_POW = [1n, 1n, 4n, 27n, 256n, 3125n, 46656n, 823543n, 16777216n, 387420489n];
+      let mSum = 0n;
+      for (let i = 0; i < len; i++) mSum += SELF_POW[absStr.charCodeAt(i) - 48];
+      if (mSum === n) {
+        groups.digits.push({
+          name: "뮌하우젠 수",
+          term: "factorion_munchhausen",
+          highlight: len >= 2,
+          formula: `${absStr.split("").map(c => `${c}^${c}`).join(" + ")} = ${nDisp}`
+        });
+      }
+    }
+
+    // 디사리움 수 (Disarium Number: d_1^1 + d_2^2 + ... + d_k^k = n, 2자리 이상 강조)
+    if (isPos && len >= 2 && len <= 22) {
+      let disSum = 0n;
+      for (let i = 0; i < len; i++) {
+        const d = BigInt(absStr.charCodeAt(i) - 48);
+        disSum += d ** BigInt(i + 1);
+        if (disSum > n) break;
+      }
+      if (disSum === n) {
+        const lhs = len <= 9
+          ? absStr.split("").map((c, idx) => `${c}^${idx + 1}`).join(" + ")
+          : `∑ d_i^i`;
+        groups.digits.push({
+          name: "디사리움 수",
+          term: "disarium",
+          highlight: true,
+          formula: `${lhs} = ${nDisp}`
+        });
+      }
+    }
+
+    // 키스 수 (Keith / Repfigit Number: 자릿수 초기항 k-덧셈 재귀에서 자기 자신 도달)
+    if (isPos && len >= 2 && len <= 30) {
+      const qTerms = absStr.split("").map(c => BigInt(c));
+      let runningSum = qTerms.reduce((a, b) => a + b, 0n);
+      const generated = [];
+      while (runningSum < n) {
+        generated.push(runningSum);
+        qTerms.push(runningSum);
+        const dropped = qTerms.shift();
+        runningSum = runningSum + runningSum - dropped;
+      }
+      if (runningSum === n) {
+        generated.push(n);
+        const trail = generated.length <= 6
+          ? generated.map(x => fmtBig(x, 12)).join(" → ")
+          : `${generated.slice(0, 3).map(x => fmtBig(x, 10)).join(" → ")} → … → ${nDisp}`;
+        groups.digits.push({
+          name: "키스 수",
+          term: "keith",
+          highlight: true,
+          formula: `${absStr.split("").join(", ")} → ${trail}`
+        });
+      }
+    }
+    if (isPos && len <= 65) {
+      const pows = [];
+      for (let d = 0; d <= 9; d++) pows.push(BigInt(d) ** BigInt(len));
+      let sumPow = 0n;
+      for (let i = 0; i < len; i++) {
+        sumPow += pows[absStr.charCodeAt(i) - 48];
+        if (sumPow > n) break;
+      }
+      if (sumPow === n) {
+        const lhs = len <= 9
+          ? absStr.split("").map(ch => `${ch}^${len}`).join(" + ")
+          : `∑ d_i^${len}`;
+        groups.digits.push({
+          name: "암스트롱 수 (자아도취 수)",
+          term: "armstrong",
+          highlight: len >= 2,
+          formula: `${lhs} = ${nDisp}`
+        });
+      }
+    }
+    if (!isNeg && len <= 2000 && modPow(n, 2n, 10n ** BigInt(len)) === n) {
+      const eq = len <= 10
+        ? `${nDisp}^2 = ${fmtBig(n * n, 22)} ≡ ${nDisp} (mod 10^${len})`
+        : `n^2 ≡ n (mod 10^${len})`;
+      groups.digits.push({ name: "자기동형수", term: "kaprekar_automorphic", highlight: len >= 2, formula: eq });
+    }
+    if (isPos && len <= 60) {
+      if (n === 1n) {
+        groups.digits.push({ name: "카프리카 수", term: "kaprekar_automorphic", formula: `1^2 = 0 + 1 = 1` });
+      } else {
+        const sqStr = (n * n).toString(10);
+        for (let i = 1; i < sqStr.length; i++) {
+          const left = BigInt(sqStr.slice(0, i));
+          const right = BigInt(sqStr.slice(i));
+          if (right > 0n && left + right === n) {
+            groups.digits.push({
+              name: "카프리카 수",
+              term: "kaprekar_automorphic",
+              highlight: true,
+              formula: `${nDisp}^2 = ${fmtBig(n * n, 22)}  ⇒  ${fmtBig(left, 14)} + ${fmtBig(right, 14)} = ${nDisp}`
+            });
+            break;
+          }
+        }
+      }
+    }
+
+    const distinctDigits = freq.filter(c => c > 0).length;
+    if (isPos && len >= 2 && distinctDigits === 1) {
+      if (absStr[0] === "1") {
+        groups.digits.push({
+          name: "레퓨닛 (Repunit)",
+          term: "repdigit_pandigital",
+          highlight: true,
+          formula: `(10^${len} − 1) ÷ 9 = ${nDisp}`
+        });
+      }
+      groups.digits.push({
+        name: "단일숫자수 (Repdigit)",
+        term: "repdigit_pandigital",
+        formula: `${absStr[0]} × (10^${len} − 1) ÷ 9 = ${nDisp}`
+      });
+    }
+    if (len >= 10 && distinctDigits === 10) {
+      groups.digits.push({
+        name: "범숫자수 (Pandigital)",
+        term: "repdigit_pandigital",
+        highlight: true,
+        formula: `{0, 1, 2, 3, 4, 5, 6, 7, 8, 9} ⊂ digits(${nDisp})`
+      });
+    }
+
+    if (isPos) {
+      if (n === 1n) {
+        groups.digits.push({ name: "행복한 수", term: "happy", formula: `1^2 = 1` });
+      } else {
+        let cur = digitSqSum;
+        const chain = [nDisp, fmtBig(cur, 12)];
+        const seen = new Set([cur.toString()]);
+        while (cur !== 1n) {
+          let next = 0n;
+          const s = cur.toString();
+          for (let i = 0; i < s.length; i++) {
+            const d = BigInt(s.charCodeAt(i) - 48);
+            next += d * d;
+          }
+          cur = next;
+          if (chain.length < 9) chain.push(fmtBig(cur, 12));
+          if (cur === 1n || seen.has(cur.toString())) break;
+          seen.add(cur.toString());
+        }
+        if (cur === 1n) {
+          if (chain[chain.length - 1] !== "1") chain.push("…", "1");
+          groups.digits.push({
+            name: "행복한 수",
+            term: "happy",
+            highlight: true,
+            formula: chain.join(" → ")
+          });
+        }
+      }
+    }
+
+    if (!isNeg) {
+      let popcount = 0;
+      for (let i = 0; i < binStr.length; i++) {
+        if (binStr[i] === "1") popcount++;
+      }
+      const isEvil = popcount % 2 === 0;
+      const binPart = binStr.length <= 22 ? `${nDisp} = ${binStr}₂  ⇒  ` : "";
+      groups.digits.push({
+        name: isEvil ? "사악한 수" : "가증스러운 수",
+        term: "evil_odious",
+        formula: `${binPart}popcount = ${popcount} ≡ ${isEvil ? 0 : 1} (mod 2)`
+      });
+    }
+
+    return { isPrimeAbs, groups };
+  }
+
+  // --- 2단계 완전 소인수분해 완료 후 약수·소인수 성질 + 순수 수식 생성 ---
+  function collectDeepProperties(n, sortedFactors, isPrimeAbs) {
+    const absN = absBig(n);
+    const isPos = n > 0n;
+    const isZero = n === 0n;
+    const nDisp = fmtBig(n, 20);
+    const absDisp = fmtBig(absN, 20);
+    const divisorProps = [];
+    const extraAlgebraic = [];
+    const extraDigits = [];
+
+    if (isZero) return { divisorProps, extraAlgebraic, extraDigits };
+    if (absN === 1n) {
+      if (isPos) {
+        divisorProps.push({ name: "부족수", term: "abundance", formula: `s(1) = 0 < 1` });
+        divisorProps.push({ name: "고도합성수", term: "highly_composite", formula: `d(1) = 1` });
+        divisorProps.push({ name: "초과잉수", term: "superabundant", formula: `σ(1)/1 = 1` });
+        divisorProps.push({ name: "실용수", term: "practical", formula: `n = 1` });
+        divisorProps.push({ name: "제곱 인자 없는 수", term: "squarefree", formula: `μ(1) = 1 ≠ 0` });
+      }
+      extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: `1^2 + 0^2 = 1` });
+      return { divisorProps, extraAlgebraic, extraDigits };
+    }
+
+    let divCount = 1n;
+    let divSum = 1n;
+    let totient = absN;
+    let lambdaVal = 1n;
+    let omegaDistinct = sortedFactors.length;
+    let omegaTotal = 0;
+    let isSquareFree = true;
+    let firstSquareFactor = null;
+    let isPowerful = true;
+    let expGcd = 0;
+    let maxPrime = 1n;
+    let factorDigitSum = 0n;
+    let canBeSumOfTwoSquares = true;
+
+    const computeExactSum = absN.toString().length <= 400;
+    const canonicalShort = sortedFactors
+      .map(f => (f.exp === 1 ? fmtBig(f.pStr, 14) : `${fmtBig(f.pStr, 14)}^${f.exp}`))
+      .join(" × ");
+
+    for (const { p, pStr, exp } of sortedFactors) {
+      divCount *= BigInt(exp + 1);
+      omegaTotal += exp;
+      if (exp >= 2) {
+        isSquareFree = false;
+        if (!firstSquareFactor) firstSquareFactor = p;
+      }
+      if (exp < 2) isPowerful = false;
+      expGcd = expGcd === 0 ? exp : Number(gcd(BigInt(expGcd), BigInt(exp)));
+      if (p > maxPrime) maxPrime = p;
+      factorDigitSum += BigInt(exp) * sumDecimalDigitsStr(pStr);
+      totient = (totient / p) * (p - 1n);
+
+      let pkLambda;
+      if (p === 2n) pkLambda = exp === 1 ? 1n : exp === 2 ? 2n : 1n << BigInt(exp - 2);
+      else pkLambda = (p ** BigInt(exp - 1)) * (p - 1n);
+      lambdaVal = lcmBig(lambdaVal, pkLambda);
+
+      if (p % 4n === 3n && exp % 2 === 1) canBeSumOfTwoSquares = false;
+      if (computeExactSum) {
+        divSum *= (p ** BigInt(exp + 1) - 1n) / (p - 1n);
+      }
+    }
+
+    // 고도합성수 (Highly Composite Number) 및 초과잉수 (Superabundant Number)
+    if (isPos && HIGHLY_COMPOSITE_MAP.has(absN.toString())) {
+      const hc = HIGHLY_COMPOSITE_MAP.get(absN.toString());
+      divisorProps.push({
+        name: "고도합성수",
+        term: "highly_composite",
+        highlight: true,
+        formula: `d(${nDisp}) = ${fmtBig(hc.divs)} > max_{m < ${nDisp}} d(m) = ${fmtBig(hc.prevMax)}`
+      });
+    }
+    if (isPos && SUPERABUNDANT_MAP.has(absN.toString())) {
+      const sa = SUPERABUNDANT_MAP.get(absN.toString());
+      const ratioApprox = absN <= 10n ** 15n ? (Number(sa.sigma) / Number(absN)).toFixed(3) : "최고치";
+      divisorProps.push({
+        name: "초과잉수",
+        term: "superabundant",
+        highlight: true,
+        formula: `σ(${nDisp}) ÷ ${nDisp} ≈ ${ratioApprox} > max_{m < ${nDisp}} (σ(m) ÷ m)`
+      });
+    }
+
+    // 불가촉수 (Untouchable Number: ∀m : s(m) ≠ n, n ≤ 5000 정밀 검증)
+    if (isPos && absN <= 5000n) {
+      if (getUntouchableSet().has(Number(absN))) {
+        divisorProps.push({
+          name: "불가촉수",
+          term: "untouchable",
+          highlight: true,
+          formula: `∀m ∈ ℕ : s(m) ≠ ${nDisp}`
+        });
+      }
+    }
+
+    // 유니타리 완전수 (Unitary Perfect Number: σ*(n) = ∏(1 + p_i^{e_i}) = 2n)
+    if (isPos && computeExactSum && !isPrimeAbs) {
+      let uSigma = 1n;
+      for (const { p, exp } of sortedFactors) {
+        uSigma *= 1n + p ** BigInt(exp);
+      }
+      if (uSigma === 2n * absN) {
+        let uChain = `σ*(${nDisp}) − ${nDisp}`;
+        if (sortedFactors.length <= 4) {
+          let uDivs = [1n];
+          for (const { p, exp } of sortedFactors) {
+            const pk = p ** BigInt(exp);
+            const next = [];
+            for (const d of uDivs) next.push(d, d * pk);
+            uDivs = next;
+          }
+          uDivs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+          uDivs.pop();
+          uChain = uDivs.map(d => fmtBig(d)).join(" + ");
+        }
+        divisorProps.push({
+          name: "유니타리 완전수",
+          term: "unitary_perfect",
+          highlight: true,
+          formula: `${uChain} = ${nDisp}`
+        });
+      }
+    }
+
+    // 작도 가능 다각형 수 (가우스–반첼 정리: n >= 3 이고 홀수 소인수들이 모두 지수 1인 서로 다른 페르마 소수)
+    if (isPos && absN >= 3n) {
+      let isConstructible = true;
+      for (const { p, exp } of sortedFactors) {
+        if (p === 2n) continue;
+        if (exp > 1 || !isFermatPrime(p)) {
+          isConstructible = false;
+          break;
+        }
+      }
+      if (isConstructible) {
+        extraAlgebraic.push({
+          name: "작도 가능 다각형 수",
+          term: "constructible_polygon",
+          highlight: absN >= 15n && (absN & (absN - 1n)) !== 0n,
+          formula: `정${nDisp}각형 작도 가능  (${nDisp} = ${canonicalShort})`
+        });
+      }
+    }
+
+    // 실용수 (Practical Number — Stewart 필요충분조건: p_1 = 2 이고 모든 p_i <= 1 + σ(이전 인자들의 곱))
+    let isPractical = false;
+    if (isPos && sortedFactors[0].p === 2n && computeExactSum) {
+      isPractical = true;
+      let runningSigma = (2n ** BigInt(sortedFactors[0].exp + 1) - 1n);
+      for (let i = 1; i < sortedFactors.length; i++) {
+        const { p, exp } = sortedFactors[i];
+        if (p > 1n + runningSigma) {
+          isPractical = false;
+          break;
+        }
+        runningSigma *= (p ** BigInt(exp + 1) - 1n) / (p - 1n);
+      }
+      if (isPractical) {
+        divisorProps.push({
+          name: "실용수",
+          term: "practical",
+          formula: sortedFactors.length === 1
+            ? `${nDisp} = 2^${sortedFactors[0].exp}  (1..${fmtBig(absN - 1n, 12)} 부분합 가능)`
+            : `p_1 = 2,  ∀i : p_i ≤ 1 + σ(∏_{j<i} p_j^{e_j})`
+        });
+      }
+    }
+
+    // 진약수 목록 생성 (반완전수·기묘한 수·뱀파이어 수·덧셈 체인용, 약수 1024개 이하일 때)
+    let allDivisors = null;
+    if (isPos && divCount <= 1024n && absN.toString().length <= 18) {
+      let divs = [1n];
+      for (const { p, exp } of sortedFactors) {
+        const next = [];
+        let pp = 1n;
+        for (let e = 0; e <= exp; e++) {
+          for (const d of divs) next.push(d * pp);
+          pp *= p;
+        }
+        divs = next;
+      }
+      divs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      allDivisors = divs;
+    }
+
+    let properSumChain = null;
+    if (allDivisors && allDivisors.length <= 12) {
+      properSumChain = allDivisors.slice(0, -1).map(d => fmtBig(d)).join(" + ");
+    }
+
+    if (isPos && computeExactSum) {
+      const aliquot = divSum - absN;
+      const aliqDisp = fmtBig(aliquot, 18);
+      const midExpr = properSumChain && properSumChain.length <= 42
+        ? `${properSumChain} = ${aliqDisp}`
+        : `σ(${nDisp}) − ${nDisp} = ${aliqDisp}`;
+
+      if (aliquot === absN) {
+        divisorProps.push({
+          name: "완전수",
+          term: "abundance",
+          highlight: true,
+          formula: `s(${nDisp}) = ${properSumChain || aliqDisp} = ${nDisp}`
+        });
+      } else if (aliquot > absN) {
+        divisorProps.push({
+          name: "과잉수",
+          term: "abundance",
+          formula: `s(${nDisp}) = ${midExpr} > ${nDisp}`
+        });
+        if (divSum % absN === 0n) {
+          const k = divSum / absN;
+          divisorProps.push({
+            name: `${k}-배수완전수`,
+            term: "abundance",
+            highlight: true,
+            formula: `σ(${nDisp}) = ${fmtBig(divSum, 18)} = ${k} × ${nDisp}`
+          });
+        }
+
+        // 반완전수 vs 기묘한 수 판별 (과잉수에 대하여 진약수 부분합 탐색)
+        if (allDivisors && allDivisors.length <= 72 && absN <= 100000000n) {
+          const proper = allDivisors.slice(0, -1); // 오름차순 진약수
+          const mLen = proper.length;
+          const suffixSum = new Array(mLen + 1).fill(0n);
+          for (let i = mLen - 1; i >= 0; i--) suffixSum[i] = suffixSum[i + 1] + proper[i];
+          // 큰 약수부터 내림차순 배열로 변환해 탐색 가속
+          const desc = proper.slice().reverse();
+          const descSuffix = new Array(mLen + 1).fill(0n);
+          for (let i = mLen - 1; i >= 0; i--) descSuffix[i] = descSuffix[i + 1] + desc[i];
+
+          let chosen = null;
+          let nodes = 0;
+          let exhausted = true;
+          function subsetDfs(idx, rem, picked) {
+            if (rem === 0n) { chosen = picked.slice(); return true; }
+            if (idx >= mLen || rem < 0n || rem > descSuffix[idx]) return false;
+            if (++nodes > 120000) { exhausted = false; return false; }
+            picked.push(desc[idx]);
+            if (subsetDfs(idx + 1, rem - desc[idx], picked)) return true;
+            picked.pop();
+            return subsetDfs(idx + 1, rem, picked);
+          }
+          const foundSemi = subsetDfs(0, absN, []);
+          if (foundSemi && chosen) {
+            chosen.reverse();
+            const sumTxt = chosen.length <= 8
+              ? chosen.map(x => fmtBig(x)).join(" + ")
+              : `${chosen.slice(0, 5).map(x => fmtBig(x)).join(" + ")} + … (${chosen.length}개 진약수)`;
+            divisorProps.push({
+              name: "반완전수",
+              term: "semiperfect_weird",
+              formula: `${sumTxt} = ${nDisp}`
+            });
+          } else if (isPractical) {
+            divisorProps.push({
+              name: "반완전수",
+              term: "semiperfect_weird",
+              formula: `실용수 & s(${nDisp}) > ${nDisp}  ⇒  ∃D ⊂ 진약수 : ∑D = ${nDisp}`
+            });
+          } else if (exhausted && !foundSemi) {
+            divisorProps.push({
+              name: "기묘한 수",
+              term: "semiperfect_weird",
+              highlight: true,
+              formula: `s(${nDisp}) = ${aliqDisp} > ${nDisp},  ∀D ⊂ 진약수 : ∑D ≠ ${nDisp}`
+            });
+          }
+        } else if (isPractical) {
+          divisorProps.push({
+            name: "반완전수",
+            term: "semiperfect_weird",
+            formula: `실용수 & s(${nDisp}) > ${nDisp}  ⇒  ∃D ⊂ 진약수 : ∑D = ${nDisp}`
+          });
+        }
+      } else {
+        divisorProps.push({
+          name: "부족수",
+          term: "abundance",
+          formula: `s(${nDisp}) = ${midExpr} < ${nDisp}`
+        });
+      }
+
+      let isAmicable = false;
+      if (aliquot > 1n && aliquot !== absN && aliquot.toString().length <= 28) {
+        const mf = quickSyncFactorize(aliquot, 200);
+        if (mf.complete) {
+          let s2 = 1n;
+          for (const { p, exp } of mf.factors) s2 *= (p ** BigInt(exp + 1) - 1n) / (p - 1n);
+          if (s2 - aliquot === absN) {
+            isAmicable = true;
+            divisorProps.push({
+              name: "우애수 (친화수)",
+              term: "amicable",
+              highlight: true,
+              formula: `s(${nDisp}) = ${aliqDisp},  s(${aliqDisp}) = ${nDisp}`
+            });
+          }
+        }
+      }
+
+      // 사교수 (Sociable Number: 주기 k >= 3 인 진약수 합 순환 고리)
+      if (!isAmicable && aliquot > 1n && aliquot !== absN && absN <= 10n ** 12n) {
+        let cur = aliquot;
+        const cycle = [nDisp, fmtBig(cur, 14)];
+        const visited = new Set([absN.toString(), cur.toString()]);
+        let period = 0;
+        for (let step = 2; step <= 28; step++) {
+          if (cur <= 1n || cur > 10n ** 14n) break;
+          const cf = quickSyncFactorize(cur, 60);
+          if (!cf.complete) break;
+          let sig = 1n;
+          for (const { p, exp } of cf.factors) sig *= (p ** BigInt(exp + 1) - 1n) / (p - 1n);
+          const next = sig - cur;
+          if (next === absN) {
+            period = step;
+            cycle.push(nDisp);
+            break;
+          }
+          if (visited.has(next.toString())) break;
+          visited.add(next.toString());
+          if (cycle.length < 7) cycle.push(fmtBig(next, 12));
+          cur = next;
+        }
+        if (period >= 3) {
+          const cycStr = period <= 6
+            ? cycle.join(" → ")
+            : `${cycle.slice(0, 4).join(" → ")} → … (${period}주기) → ${nDisp}`;
+          divisorProps.push({
+            name: `사교수 (${period}주기)`,
+            term: "sociable",
+            highlight: true,
+            formula: cycStr
+          });
+        }
+      }
+      if (aliquot > 2n && aliquot.toString().length <= 28) {
+        const candB = aliquot - 1n;
+        if (candB !== absN && candB > 1n) {
+          const bf = quickSyncFactorize(candB, 200);
+          if (bf.complete) {
+            let sb = 1n;
+            for (const { p, exp } of bf.factors) sb *= (p ** BigInt(exp + 1) - 1n) / (p - 1n);
+            if ((sb - candB) - 1n === absN) {
+              const cbDisp = fmtBig(candB, 18);
+              divisorProps.push({
+                name: "부부수 (혼약수)",
+                term: "amicable",
+                highlight: true,
+                formula: `s(${nDisp}) − 1 = ${cbDisp},  s(${cbDisp}) − 1 = ${nDisp}`
+              });
+            }
+          }
+        }
+      }
+
+      if ((absN * divCount) % divSum === 0n) {
+        const hVal = (absN * divCount) / divSum;
+        divisorProps.push({
+          name: "오레 조화수",
+          term: "harmonic_number",
+          highlight: true,
+          formula: `H(${nDisp}) = (${nDisp} × ${fmtBig(divCount, 12)}) ÷ ${fmtBig(divSum, 16)} = ${fmtBig(hVal, 14)} ∈ ℕ`
+        });
+      }
+    }
+
+    if (isSquareFree) {
+      const sfExpr = sortedFactors.length <= 6
+        ? `${absDisp} = ${sortedFactors.map(f => `${fmtBig(f.pStr, 12)}^1`).join(" × ")}  (∀e_i = 1)`
+        : `∀p | ${absDisp} : p^2 ∤ ${absDisp}  (∀e_i = 1)`;
+      divisorProps.push({ name: "제곱 인자 없는 수", term: "squarefree", formula: sfExpr });
+    } else {
+      const sqP = fmtBig(firstSquareFactor, 12);
+      const sqP2 = fmtBig(firstSquareFactor * firstSquareFactor, 16);
+      divisorProps.push({
+        name: "제곱 인자 있는 수",
+        term: "squarefree",
+        formula: `${sqP}^2 = ${sqP2} | ${absDisp}  (μ = 0)`
+      });
+    }
+
+    if (isPos && omegaTotal === 2) {
+      const pairExpr = sortedFactors.length === 1
+        ? `${fmtBig(sortedFactors[0].pStr)} × ${fmtBig(sortedFactors[0].pStr)}`
+        : `${fmtBig(sortedFactors[0].pStr)} × ${fmtBig(sortedFactors[1].pStr)}`;
+      divisorProps.push({
+        name: "반소수",
+        term: "semiprime_sphenic",
+        highlight: true,
+        formula: `${nDisp} = ${pairExpr}  (Ω = 2)`
+      });
+
+      // 블룸 정수 (Blum Integer: 서로 다른 두 4k+3 꼴 소수의 곱)
+      if (
+        sortedFactors.length === 2 &&
+        sortedFactors[0].p % 4n === 3n &&
+        sortedFactors[1].p % 4n === 3n
+      ) {
+        divisorProps.push({
+          name: "블룸 정수",
+          term: "blum_integer",
+          highlight: true,
+          formula: `${nDisp} = ${pairExpr}  (${fmtBig(sortedFactors[0].pStr)}, ${fmtBig(sortedFactors[1].pStr)} ≡ 3 mod 4)`
+        });
+      }
+    } else if (isPos && omegaTotal === 3 && omegaDistinct === 3) {
+      divisorProps.push({
+        name: "쐐기수",
+        term: "semiprime_sphenic",
+        highlight: true,
+        formula: `${nDisp} = ${sortedFactors.map(f => fmtBig(f.pStr, 12)).join(" × ")}  (ω = Ω = 3)`
+      });
+    }
+
+    if (isPos && !isPrimeAbs && isSquareFree && omegaDistinct >= 3 && (absN & 1n) === 1n) {
+      const nm1 = absN - 1n;
+      let isCarm = true;
+      for (const { p } of sortedFactors) {
+        if (nm1 % (p - 1n) !== 0n) { isCarm = false; break; }
+      }
+      if (isCarm) {
+        const nm1Disp = fmtBig(nm1, 16);
+        const divChecks = sortedFactors
+          .slice(0, 4)
+          .map(f => `${fmtBig(f.p - 1n, 10)} | ${nm1Disp}`)
+          .join(",  ") + (sortedFactors.length > 4 ? ", …" : "");
+        divisorProps.push({
+          name: "카마이클 수",
+          term: "carmichael",
+          highlight: true,
+          formula: `n − 1 = ${nm1Disp}  ⇒  ${divChecks}`
+        });
+      }
+    }
+
+    if (isPos && isPowerful) {
+      divisorProps.push({
+        name: "강력한 수",
+        term: "powerful_achilles",
+        highlight: true,
+        formula: `${nDisp} = ${canonicalShort}  (∀e_i ≥ 2)`
+      });
+      if (expGcd === 1) {
+        const expList = sortedFactors.slice(0, 5).map(f => f.exp).join(", ");
+        divisorProps.push({
+          name: "아킬레스 수",
+          term: "powerful_achilles",
+          highlight: true,
+          formula: `∀e_i ≥ 2,  gcd(${expList}) = 1`
+        });
+      }
+    }
+
+    if (isPos) {
+      if (maxPrime <= 5n) {
+        divisorProps.push({
+          name: "정규수 (5-평활수)",
+          term: "smooth_regular",
+          highlight: true,
+          formula: `${nDisp} = ${canonicalShort}  (∀p_i ∈ {2, 3, 5})`
+        });
+      } else if (maxPrime <= 7n) {
+        divisorProps.push({
+          name: "7-평활수",
+          term: "smooth_regular",
+          formula: `${nDisp} = ${canonicalShort}  (∀p_i ≤ 7)`
+        });
+      }
+    }
+
+    if (isPos && !isPrimeAbs) {
+      const selfSum = sumDecimalDigitsStr(absN.toString());
+      if (selfSum === factorDigitSum) {
+        const lhs = absN.toString().length <= 10
+          ? absN.toString().split("").join("+")
+          : `S_10(${nDisp})`;
+        const rhsParts = [];
+        if (omegaTotal <= 8) {
+          for (const { pStr, exp } of sortedFactors) {
+            const pTerm = pStr.length === 1 ? pStr : `(${pStr.split("").join("+")})`;
+            for (let i = 0; i < exp; i++) rhsParts.push(pTerm);
+          }
+        }
+        const rhs = rhsParts.length > 0 ? rhsParts.join(" + ") : `∑ e_i S_10(p_i)`;
+        divisorProps.push({
+          name: "스미스 수",
+          term: "smith",
+          highlight: true,
+          formula: `${lhs} = ${fmtBig(selfSum)} = ${rhs}`
+        });
+      }
+    }
+
+    if (isPos && lambdaVal === totient) {
+      divisorProps.push({
+        name: "법 원시근을 갖는 수",
+        term: "primitive_root_modulus",
+        formula: `λ(${nDisp}) = φ(${nDisp}) = ${fmtBig(totient, 18)}`
+      });
+    }
+
+    // 비토션트 짝수 (Even Nontotient: 짝수이면서 φ(m) = n 인 해 m 이 전혀 존재하지 않는 수)
+    if (isPos && (absN & 1n) === 0n && allDivisors && absN <= 10n ** 12n) {
+      if (!hasTotientSolution(absN, allDivisors)) {
+        divisorProps.push({
+          name: "비토션트 짝수",
+          term: "nontotient",
+          highlight: true,
+          formula: `∀m ∈ ℕ : φ(m) ≠ ${nDisp}`
+        });
+      }
+    }
+
+    // 완전 토션트 수 (Perfect Totient Number: ∑ φ^k(n) = n, 홀수에서 존재)
+    if (isPos && (absN & 1n) === 1n && absN <= 10n ** 10n) {
+      let curPhi = totient;
+      let phiSum = curPhi;
+      const phiTerms = [fmtBig(curPhi, 12)];
+      let ok = true;
+      while (curPhi > 1n) {
+        if (phiSum > absN) { ok = false; break; }
+        const tf = quickSyncFactorize(curPhi, 60);
+        if (!tf.complete) { ok = false; break; }
+        let nextPhi = curPhi;
+        for (const { p } of tf.factors) nextPhi = (nextPhi / p) * (p - 1n);
+        curPhi = nextPhi;
+        phiSum += curPhi;
+        if (phiTerms.length < 8) phiTerms.push(fmtBig(curPhi, 12));
+      }
+      if (ok && phiSum === absN) {
+        if (phiTerms[phiTerms.length - 1] !== "1") phiTerms.push("…", "1");
+        divisorProps.push({
+          name: "완전 토션트 수",
+          term: "perfect_totient",
+          highlight: true,
+          formula: `${phiTerms.join(" + ")} = ${nDisp}`
+        });
+      }
+    }
+
+    // 뱀파이어 수 (Vampire Number: 짝수 자리 합성수의 약수 송곳니 탐색)
+    const decLen = absN.toString().length;
+    if (isPos && !isPrimeAbs && decLen >= 4 && decLen % 2 === 0 && decLen <= 14 && allDivisors) {
+      const half = decLen / 2;
+      const lowFang = 10n ** BigInt(half - 1);
+      const highFang = 10n ** BigInt(half) - 1n;
+      const targetSorted = absN.toString().split("").sort().join("");
+      const fangPairs = [];
+      for (const x of allDivisors) {
+        if (x < lowFang) continue;
+        const y = absN / x;
+        if (x > y) break;
+        if (y > highFang) continue;
+        if (x % 10n === 0n && y % 10n === 0n) continue;
+        if ((x.toString() + y.toString()).split("").sort().join("") === targetSorted) {
+          fangPairs.push(`${fmtBig(x)} × ${fmtBig(y)}`);
+        }
+      }
+      if (fangPairs.length > 0) {
+        extraDigits.push({
+          name: "뱀파이어 수",
+          term: "vampire",
+          highlight: true,
+          formula: `${fangPairs.slice(0, 3).join(" = ")} = ${nDisp}`
+        });
+      }
+    }
+
+    // 사다리꼴수 / 예분수 (Polite Number: 2의 거듭제곱이 아닌 모든 3 이상 자연수의 최소 길이 연속 자연수 합)
+    if (isPos && absN >= 3n && (absN & (absN - 1n)) !== 0n) {
+      const exp2 = sortedFactors[0].p === 2n ? sortedFactors[0].exp : 0;
+      const oddFactorObj = sortedFactors[0].p === 2n ? sortedFactors[1] : sortedFactors[0];
+      if (oddFactorObj) {
+        const twoPowNext = 1n << BigInt(exp2 + 1);
+        const pOdd = oddFactorObj.p;
+        const lenConsec = twoPowNext < pOdd ? twoPowNext : pOdd;
+        const startA = (lenConsec & 1n) === 1n
+          ? (absN / lenConsec) - (lenConsec - 1n) / 2n
+          : (absN - (lenConsec * (lenConsec - 1n)) / 2n) / lenConsec;
+        const sumExpr = lenConsec <= 5n
+          ? Array.from({ length: Number(lenConsec) }, (_, i) => fmtBig(startA + BigInt(i), 14)).join(" + ")
+          : `${fmtBig(startA, 12)} + ${fmtBig(startA + 1n, 12)} + … + ${fmtBig(startA + lenConsec - 1n, 12)}`;
+        extraAlgebraic.push({
+          name: "사다리꼴수 (예분수)",
+          term: "polite_trapezoidal",
+          formula: `${sumExpr} = ${nDisp}`
+        });
+      }
+    }
+
+    if (isPos && canBeSumOfTwoSquares) {
+      let sqFormula = `∀p ≡ 3 (mod 4) : 2 | v_p(${nDisp})`;
+      if (absN <= 10000000n) {
+        const limit = isqrt(absN / 2n);
+        for (let a = 0n; a <= limit; a++) {
+          const rem = absN - a * a;
+          const b = isqrt(rem);
+          if (b * b === rem) {
+            sqFormula = `${fmtBig(b)}^2 + ${fmtBig(a)}^2 = ${nDisp}`;
+            break;
+          }
+        }
+      }
+      extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: sqFormula });
+    }
+
+    return { divisorProps, extraAlgebraic, extraDigits };
+  }
+
+  workerScope.onmessage = async function (e) {
+    const { jobId, rawInput } = e.data;
+    currentJobId = jobId;
+    const t0 = performance.now();
+
+    try {
+      const n = BigInt(rawInput);
+      const absN = absBig(n);
+      const isNeg = n < 0n;
+
+      const fastRes = collectFastProperties(n);
+      if (jobId !== currentJobId) return;
+
+      workerScope.postMessage({
+        jobId,
+        stage: "fast",
+        elapsedMs: Math.round(performance.now() - t0),
+        data: {
+          nStr: n.toString(),
+          absStr: absN.toString(),
+          koreanReading: formatKoreanReading(n),
+          isPrimeAbs: fastRes.isPrimeAbs,
+          groups: fastRes.groups
+        }
+      });
+
+      let sortedFactors = [];
+      if (absN >= 2n) {
+        if (fastRes.isPrimeAbs) {
+          sortedFactors = [{ p: absN, pStr: absN.toString(), exp: 1 }];
+        } else {
+          const res = await factorizeContinuous(absN, isNeg, jobId, liveStep => {
+            if (jobId === currentJobId) {
+              workerScope.postMessage({
+                jobId,
+                stage: "factor_live",
+                data: liveStep
+              });
+            }
+          });
+          if (res === null || jobId !== currentJobId) return;
+          sortedFactors = res;
+        }
+      }
+
+      if (jobId !== currentJobId) return;
+
+      const deepProps = collectDeepProperties(n, sortedFactors, fastRes.isPrimeAbs);
+      const derivationSteps = buildFullDerivationSteps(absN, isNeg, sortedFactors, fastRes.isPrimeAbs);
+
+      let canonicalFactorization = "";
+      if (absN >= 2n) {
+        const signPrefix = isNeg ? "−1 × " : "";
+        canonicalFactorization = signPrefix + sortedFactors
+          .map(f => (f.exp === 1 ? fmtBig(f.pStr, 20) : `${fmtBig(f.pStr, 20)}^${f.exp}`))
+          .join(" × ");
+      }
+
+      workerScope.postMessage({
+        jobId,
+        stage: "deep",
+        elapsedMs: Math.round(performance.now() - t0),
+        data: {
+          canonicalFactorization,
+          isPrimeAbs: fastRes.isPrimeAbs,
+          derivationSteps,
+          divisorProps: deepProps.divisorProps,
+          extraAlgebraic: deepProps.extraAlgebraic,
+          extraDigits: deepProps.extraDigits
+        }
+      });
+    } catch (err) {
+      if (jobId === currentJobId) {
+        workerScope.postMessage({
+          jobId,
+          stage: "error",
+          error: err.message || "정수 해석 중 오류가 발생했습니다."
+        });
+      }
+    }
+  };
+}
+
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
+  __compendiumWorkerMain(self);
+} else if (typeof window !== "undefined") {
+  window.__COMPENDIUM_WORKER_MAIN = __compendiumWorkerMain;
+}
