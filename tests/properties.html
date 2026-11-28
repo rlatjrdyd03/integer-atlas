@@ -4,13 +4,20 @@
 <pre id="result">검증 중…</pre>
 <script>
 async function runChecks() {
-  const names = ["직사각수", "타우 수", "산술수", "유해수", "삼형수", "점대칭수", "혹스 수", "뤼카–카마이클 수", "릴랜드 수", "묵시록 거듭제곱수"];
+  const names = ["직사각수", "타우 수", "산술수", "유해수", "삼형수", "점대칭수", "혹스 수", "뤼카–카마이클 수", "릴랜드 수", "묵시록 거듭제곱수", "듀드니 수", "갭풀 수", "매혹수", "절약수", "더피니안 수", "주가 수", "일차 유사완전수", "다중가분수", "바운시 수", "뎀로 수", "거의 완전수", "숭고수", "초완전수"];
   const prime = n => {
     if (n < 2) return false;
     for (let d = 2; d * d <= n; d++) if (n % d === 0) return false;
     return true;
   };
   const digitSum = n => [...String(n)].reduce((s, d) => s + Number(d), 0);
+  function sumDivisors(n) {
+    let sum = 0;
+    for (let d = 1; d * d <= n; d++) if (n % d === 0) sum += d + (d * d === n ? 0 : n / d);
+    return sum;
+  }
+  const perfect = n => n > 1 && sumDivisors(n) === 2 * n;
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
   // 소인수분해 공식과 독립적으로 약수를 직접 열거한다.
   function expected(n) {
     if (n < 0) return names.map(() => false);
@@ -25,13 +32,35 @@ async function runChecks() {
     for (let x = 2; 2 ** x <= n; x++) {
       for (let y = 2; y <= x; y++) if (x ** y + y ** x === n) leyland = true;
     }
+    let factorDigits = 0;
+    for (const p of factors) {
+      let rem = n, exponent = 0;
+      while (rem % p === 0) { rem /= p; exponent++; }
+      factorDigits += String(p).length + (exponent > 1 ? String(exponent).length : 0);
+    }
+    const text = String(n), digits = [...text].map(Number);
+    const polydivisible = n > 0 && digits.every((_, i) => Number(text.slice(0, i + 1)) % (i + 1) === 0);
+    const bouncy = n > 0 && digits.some((d, i) => i > 0 && d > digits[i - 1]) && digits.some((d, i) => i > 0 && d < digits[i - 1]);
+    const root = Math.sqrt(n);
     return [pronic, n > 0 && n % divisors.length === 0,
       n > 0 && sigma % divisors.length === 0, prime(ones),
       BigInt(n) ** 3n % (10n ** BigInt(String(n).length)) === BigInt(n),
       [...String(n)].reverse().map(d => rotation[d] || "?").join("") === String(n),
       n > 1 && !prime(n) && digitSum(n) === factors.reduce((s, p) => s + digitSum(p), 0),
       n > 1 && !prime(n) && factors.every(p => n % (p * p) !== 0 && (n + 1) % (p + 1) === 0),
-      leyland, (2n ** BigInt(n)).toString().includes("666")];
+      leyland, (2n ** BigInt(n)).toString().includes("666"),
+      digitSum(n) ** 3 === n,
+      n >= 100 && n % Number(text[0] + text[text.length - 1]) === 0,
+      n >= 100 && `${n}${2*n}${3*n}`.split("").sort().join("") === "123456789",
+      n > 1 && factorDigits < text.length,
+      n > 1 && !prime(n) && gcd(n, sigma) === 1,
+      n > 1 && !prime(n) && factors.every(p => (n / p - 1) % p === 0),
+      n > 1 && 1 + factors.reduce((sum, p) => sum + n / p, 0) === n,
+      polydivisible, bouncy,
+      n > 0 && Number.isInteger(root) && /^1+$/.test(String(root)),
+      n > 0 && sigma === 2*n-1,
+      n > 0 && perfect(divisors.length) && perfect(sigma),
+      n > 0 && sumDivisors(sigma) === 2*n];
   }
   const worker = new Worker("../worker.js");
   let jobId = 0, assertions = 0;
@@ -69,14 +98,14 @@ async function runChecks() {
         if (names.includes(p.name) && !p.formula) throw Error(`근거 수식 누락: ${n}, ${p.name}`);
       }
     }
-    for (const n of [1260, 1961, 2015]) {
+    for (const n of [1260, 1961, 2015, 4913, 5832, 12321, 1806, 47058]) {
       const props = await classify(n), want = expected(n);
       names.forEach((name, i) => {
         assertions++;
         if (props.some(p => p.name === name) !== want[i]) throw Error(`${n}: ${name}`);
       });
     }
-    return {passed: true, assertions, range: "-10..1000; 1260, 1961, 2015"};
+    return {passed: true, assertions, range: "-10..1000 and 8 larger examples", properties: names.length};
   } finally { worker.terminate(); }
 }
 window.checksDone = runChecks().then(result => {

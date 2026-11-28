@@ -3,13 +3,21 @@
 function __compendiumWorkerMain(workerScope) {
   let currentJobId = 0;
   let incompleteReasons = new Set();
+  const primeMemo = new Map();
+  const factorMemo = new Map();
+  function remember(map, key, value, maxSize) {
+    if (map.has(key)) map.delete(key);
+    map.set(key, value);
+    if (map.size > maxSize) map.delete(map.keys().next().value);
+    return value;
+  }
   function noteIncomplete(reason) { incompleteReasons.add(reason); }
   function collectCoverageNotes(n) {
     const a = absBig(n), len = a.toString().length;
     if (n <= 0n) return;
     const caps = [[5000n, "불가촉수"], [25000n, "울람 수"], [100000n, "행운의 수·묵시록 거듭제곱수"], [10n ** 18n, "고도합성수·초과잉수"], [10n ** 10n, "완전 토션트 수"], [10n ** 12n, "사교수·비토션트 짝수"]];
     for (const [cap, name] of caps) if (a > cap) noteIncomplete(`${name}: 계산 범위 ${cap} 초과`);
-    const digitCaps = [[13,"두 양의 세제곱수의 합"],[14,"뱀파이어 수"],[22,"디사리움 수"],[25,"리크렐 후보 검사"],[30,"키스 수"],[60,"카프리카 수·절단 소수"],[65,"암스트롱 수"],[100,"순환수·주케르만 수"],[200,"벨 수"],[250,"슈뢰더 수·델라누아 중앙수"],[400,"릴랜드 수·산술수 등"],[2000,"자기동형수"]];
+    const digitCaps = [[13,"두 양의 세제곱수의 합"],[14,"뱀파이어 수"],[22,"디사리움 수"],[25,"리크렐 후보 검사"],[30,"키스 수"],[60,"카프리카 수·절단 소수"],[65,"암스트롱 수"],[100,"순환수·주케르만 수"],[200,"벨 수"],[250,"슈뢰더 수·델라누아 중앙수"],[400,"일부 도형수·수열"],[2000,"릴랜드 수·자기동형수"]];
     for (const [cap, name] of digitCaps) if (len > cap) noteIncomplete(`${name}: ${cap}자리 초과는 미판정`);
     if (a >= 2n ** 64n) noteIncomplete("큰 수의 소수성은 확률적 검사이며 확정 증명은 아닙니다.");
   }
@@ -263,6 +271,12 @@ function __compendiumWorkerMain(workerScope) {
   }
 
   function isProbablePrime(n) {
+    const key = n.toString();
+    if (primeMemo.has(key)) return primeMemo.get(key);
+    return remember(primeMemo, key, testProbablePrime(n), 512);
+  }
+
+  function testProbablePrime(n) {
     if (n < 2n) return false;
     for (const p of SMALL_PRIMES) {
       if (n === p) return true;
@@ -355,6 +369,15 @@ function __compendiumWorkerMain(workerScope) {
 
   // 내부 보조용 빠른 동기 인수분해
   function quickSyncFactorize(n, limitMs = 200) {
+    if (n < 2n) return { complete: true, factors: [] };
+    const key = n.toString();
+    if (factorMemo.has(key)) return { complete: true, factors: factorMemo.get(key) };
+    const result = quickFactorizeUncached(n, limitMs);
+    if (result.complete) remember(factorMemo, key, result.factors, 64);
+    return result;
+  }
+
+  function quickFactorizeUncached(n, limitMs) {
     const deadline = performance.now() + limitMs;
     const map = new Map();
     let rem = n;
@@ -414,6 +437,62 @@ function __compendiumWorkerMain(workerScope) {
       stack.push(f, cur / f);
     }
     return { complete: true, factors: sortFactors(map) };
+  }
+
+  function sigmaFromFactors(factors) {
+    return factors.reduce((product, {p, exp}) => product * ((p ** BigInt(exp + 1) - 1n) / (p - 1n)), 1n);
+  }
+
+  function isPerfectValue(n) {
+    if (n < 2n) return false;
+    if ((n & 1n) === 0n) {
+      let odd = n, exponent = 0n;
+      while ((odd & 1n) === 0n) { odd >>= 1n; exponent++; }
+      return odd === (1n << (exponent + 1n)) - 1n && isProbablePrime(odd);
+    }
+    const result = quickSyncFactorize(n, 150);
+    return result.complete ? sigmaFromFactors(result.factors) === 2n * n : null;
+  }
+
+  function powCapped(base, exponent, cap) {
+    let result = 1n;
+    while (exponent > 0n) {
+      if (exponent & 1n) {
+        result *= base;
+        if (result > cap) return cap + 1n;
+      }
+      exponent >>= 1n;
+      if (exponent > 0n) {
+        base *= base;
+        if (base > cap) base = cap + 1n;
+      }
+    }
+    return result;
+  }
+
+  async function findLeylandPair(n) {
+    const maxX = BigInt(n.toString(2).length - 1);
+    const deadline = performance.now() + 2000;
+    let lastYield = performance.now();
+    // For fixed y the expression is strictly increasing in x.
+    for (let y = 2n; 2n * powCapped(y, y, n) <= n; y++) {
+      let low = y, high = maxX;
+      while (low <= high) {
+        const x = (low + high) >> 1n;
+        const a = powCapped(x, y, n);
+        const b = a > n ? n + 1n : powCapped(y, x, n - a);
+        const value = a + b;
+        if (value === n) return {x, y};
+        if (value < n) low = x + 1n;
+        else high = x - 1n;
+      }
+      if (performance.now() > deadline) {
+        noteIncomplete("릴랜드 수: 2초 탐색 예산에 도달해 미판정");
+        return null;
+      }
+      if (performance.now() - lastYield > 12) { await yieldSlice(); lastYield = performance.now(); }
+    }
+    return null;
   }
 
   // --- 끊기지 않는 비동기 무제한 Brent–Pollard's Rho ---
@@ -796,6 +875,37 @@ function __compendiumWorkerMain(workerScope) {
 
     onProgress({ isPrimeAbs, groups });
     await yieldSlice();
+    if (!isNeg) {
+      const sum = sumDecimalDigitsStr(absStr);
+      if (sum ** 3n === n) groups.digits.push({ name: "듀드니 수", term: "dudeney", formula: `S_10(${nDisp})^3 = ${sum}^3 = ${nDisp}` });
+    }
+    if (isPos) {
+      let prefix = 0n, polydivisible = true, rising = false, falling = false;
+      for (let i = 0; i < len; i++) {
+        prefix = prefix * 10n + BigInt(absStr[i]);
+        if (prefix % BigInt(i + 1) !== 0n) polydivisible = false;
+        if (i > 0) {
+          if (absStr[i] > absStr[i - 1]) rising = true;
+          if (absStr[i] < absStr[i - 1]) falling = true;
+        }
+      }
+      if (polydivisible) groups.digits.push({ name: "다중가분수", term: "polydivisible", formula: `∀k = 1..${len} : 앞 k자리 수 ≡ 0 (mod k)` });
+      if (rising && falling) groups.digits.push({ name: "바운시 수", term: "bouncy", formula: `digits(${nDisp})에 증가·감소 방향이 모두 존재` });
+      if (len >= 3) {
+        const ends = BigInt(absStr[0] + absStr[len - 1]);
+        if (n % ends === 0n) groups.digits.push({ name: "갭풀 수", term: "gapful", formula: `${nDisp} ÷ ${ends} = ${fmtBig(n / ends)}` });
+      }
+      if (len === 3) {
+        const joined = `${n}${2n * n}${3n * n}`;
+        if (joined.split("").sort().join("") === "123456789") groups.digits.push({ name: "매혹수", term: "fascinating", formula: `${n}, ${2n * n}, ${3n * n} ⇒ ${joined} (1..9 한 번씩)` });
+      }
+      if (isPerfectSquare(n)) {
+        const root = isqrt(n).toString();
+        if (/^1+$/.test(root)) groups.algebraic.push({ name: "뎀로 수", term: "demlo", formula: `${fmtBig(root)}^2 = ${nDisp}` });
+      }
+    }
+    onProgress({ isPrimeAbs, groups });
+    await yieldSlice();
     // 2) 소수 세부 성질 + 수식
     if (isPos && isPrimeAbs && n <= 10n ** 300n) {
       if (n === 2n) {
@@ -1130,19 +1240,9 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     // x >= y >= 2 이면 2^x <= n. 이 상한 안의 모든 쌍을 정확히 탐색한다.
-    if (isPos && len <= 400 && n >= 8n) {
-      let found = false;
-      for (let x = 2n; x < BigInt(binStr.length) && !found; x++) {
-        for (let y = 2n; y <= x; y++) {
-          const value = x ** y + y ** x;
-          if (value > n) break;
-          if (value === n) {
-            groups.algebraic.push({ name: "릴랜드 수", term: "leyland", highlight: true, formula: `${x}^${y} + ${y}^${x} = ${nDisp}` });
-            found = true;
-            break;
-          }
-        }
-      }
+    if (isPos && len <= 2000 && n >= 8n) {
+      const pair = await findLeylandPair(n);
+      if (pair) groups.algebraic.push({ name: "릴랜드 수", term: "leyland", highlight: true, formula: `${pair.x}^${pair.y} + ${pair.y}^${pair.x} = ${nDisp}` });
     }
 
     onProgress({ isPrimeAbs, groups });
@@ -2213,6 +2313,7 @@ function __compendiumWorkerMain(workerScope) {
         divisorProps.push({ name: "제곱 인자 없는 수", term: "squarefree", formula: `μ(1) = 1 ≠ 0` });
         divisorProps.push({ name: "타우 수", term: "refactorable", formula: `d(1) = 1, 1 ÷ 1 = 1` });
         divisorProps.push({ name: "산술수", term: "arithmetic", formula: `σ(1) ÷ d(1) = 1 ÷ 1 = 1 ∈ ℕ` });
+        divisorProps.push({ name: "거의 완전수", term: "almost_perfect", formula: `s(1) = 0 = 1 − 1` });
       }
       extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: `1^2 + 0^2 = 1` });
       return { divisorProps, extraAlgebraic, extraDigits };
@@ -2232,7 +2333,8 @@ function __compendiumWorkerMain(workerScope) {
     let factorDigitSum = 0n;
     let canBeSumOfTwoSquares = true;
 
-    const computeExactSum = absN.toString().length <= 400;
+    // Reuse the completed factorization rather than skipping large inputs.
+    const computeExactSum = true;
     const canonicalShort = sortedFactors
       .map(f => (f.exp === 1 ? fmtBig(f.pStr, 14) : `${fmtBig(f.pStr, 14)}^${f.exp}`))
       .join(" × ");
@@ -2266,6 +2368,31 @@ function __compendiumWorkerMain(workerScope) {
     }
     if (isPos && computeExactSum && divSum % divCount === 0n) {
       divisorProps.push({ name: "산술수", term: "arithmetic", formula: `σ(${nDisp}) ÷ d(${nDisp}) = ${fmtBig(divSum)} ÷ ${fmtBig(divCount)} = ${fmtBig(divSum / divCount)} ∈ ℕ` });
+    }
+    if (isPos) {
+      const factorDigits = sortedFactors.reduce((sum, f) => sum + f.pStr.length + (f.exp > 1 ? String(f.exp).length : 0), 0);
+      if (factorDigits < absN.toString().length) divisorProps.push({ name: "절약수", term: "frugal", formula: `${nDisp} = ${canonicalShort}, 표기 숫자 ${factorDigits}개 < 원래 ${absN.toString().length}자리` });
+      if (!isPrimeAbs && gcd(absN, divSum) === 1n) divisorProps.push({ name: "더피니안 수", term: "duffinian", formula: `gcd(${nDisp}, σ(${nDisp})) = gcd(${nDisp}, ${fmtBig(divSum)}) = 1` });
+      if (!isPrimeAbs && sortedFactors.every(f => (absN / f.p - 1n) % f.p === 0n)) divisorProps.push({ name: "주가 수", term: "giuga", formula: `∀p | ${nDisp} : p | (${nDisp}/p − 1)` });
+      const reciprocals = sortedFactors.reduce((sum, f) => sum + absN / f.p, 1n);
+      if (reciprocals === absN) divisorProps.push({ name: "일차 유사완전수", term: "primary_pseudoperfect", formula: `1 + ${sortedFactors.map(f => `${nDisp}/${fmtBig(f.pStr)}`).join(" + ")} = ${nDisp}` });
+      if (divSum === 2n * absN - 1n) divisorProps.push({ name: "거의 완전수", term: "almost_perfect", formula: `s(${nDisp}) = ${fmtBig(divSum - absN)} = ${nDisp} − 1` });
+    }
+    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    await yieldSlice();
+    if (isPos) {
+      if (isPerfectValue(divCount) === true && isPerfectValue(divSum) === true) divisorProps.push({ name: "숭고수", term: "sublime", highlight: true, formula: `d(${nDisp}) = ${fmtBig(divCount)}, σ(${nDisp}) = ${fmtBig(divSum)} (둘 다 완전수)` });
+      let superperfect = false;
+      if ((absN & 1n) === 0n) {
+        // Suryanarayana: even superperfect numbers are powers of 2,
+        // with 2n-1 prime. No second factorization is needed.
+        superperfect = (absN & (absN - 1n)) === 0n && isProbablePrime(divSum);
+      } else if (isPerfectSquare(absN)) {
+        // Kanold: an odd superperfect number must be a square.
+        const sigmaFactors = quickSyncFactorize(divSum, 150);
+        superperfect = sigmaFactors.complete && sigmaFromFactors(sigmaFactors.factors) === 2n * absN;
+      }
+      if (superperfect) divisorProps.push({ name: "초완전수", term: "superperfect", formula: `σ(σ(${nDisp})) = σ(${fmtBig(divSum)}) = ${fmtBig(2n * absN)} = 2n` });
     }
     if (isPos && !isPrimeAbs) {
       const distinctSum = sortedFactors.reduce((sum, f) => sum + sumDecimalDigitsStr(f.pStr), 0n);
@@ -2444,7 +2571,7 @@ function __compendiumWorkerMain(workerScope) {
         }
 
         // 반완전수 vs 기묘한 수 판별 (과잉수에 대하여 진약수 부분합 탐색)
-        if (allDivisors && allDivisors.length <= 72 && absN <= 100000000n) {
+        if (!isPractical && allDivisors && allDivisors.length <= 72 && absN <= 100000000n) {
           const proper = allDivisors.slice(0, -1); // 오름차순 진약수
           const mLen = proper.length;
           const suffixSum = new Array(mLen + 1).fill(0n);
@@ -2457,14 +2584,19 @@ function __compendiumWorkerMain(workerScope) {
           let chosen = null;
           let nodes = 0;
           let exhausted = true;
+          const failedStates = new Set();
           function subsetDfs(idx, rem, picked) {
             if (rem === 0n) { chosen = picked.slice(); return true; }
             if (idx >= mLen || rem < 0n || rem > descSuffix[idx]) return false;
             if (++nodes > 120000) { noteIncomplete("반완전수·기묘한 수 부분합 탐색 한도 도달"); exhausted = false; return false; }
+            const state = `${idx}:${rem}`;
+            if (failedStates.has(state)) return false;
             picked.push(desc[idx]);
             if (subsetDfs(idx + 1, rem - desc[idx], picked)) return true;
             picked.pop();
-            return subsetDfs(idx + 1, rem, picked);
+            if (subsetDfs(idx + 1, rem, picked)) return true;
+            if (failedStates.size < 50000) failedStates.add(state);
+            return false;
           }
           const foundSemi = subsetDfs(0, absN, []);
           if (foundSemi && chosen) {
@@ -2896,6 +3028,7 @@ function __compendiumWorkerMain(workerScope) {
 
       if (jobId !== currentJobId) return;
 
+      if (absN >= 2n) remember(factorMemo, absN.toString(), sortedFactors, 64);
       const deepProps = await collectDeepProperties(n, sortedFactors, fastRes.isPrimeAbs, properties => {
         if (jobId === currentJobId) workerScope.postMessage({ jobId, stage: "properties", data: properties });
       });

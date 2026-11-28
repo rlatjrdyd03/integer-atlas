@@ -47,6 +47,8 @@
   let analysisRunning = false;
   let analysisOutcome = "idle";
   let analysisReasons = [];
+  const resultCache = new Map();
+  let lastFastResult = null;
 
   let activeGlossaryKey = "sum_of_cubes";
   let activeClickedPropName = null;
@@ -127,7 +129,7 @@
       return;
     }
     try {
-      worker = new Worker("worker.js?v=progressive-1");
+      worker = new Worker("worker.js?v=features-13-1");
       const createdWorker = worker;
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
@@ -158,7 +160,7 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js?v=progressive-1";
+    script.src = "worker.js?v=features-13-1";
     script.onload = function () {
       if (generation !== workerGeneration) return;
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;
@@ -375,6 +377,7 @@
       activeJobId = ++jobCounter;
       activeClickedPropName = null;
       currentNStr = n.toString();
+      lastFastResult = null;
       currentGroupsState = { fundamental: [], primeTraits: [], divisorProps: [], algebraic: [], digits: [] };
       elDisplayNumber.textContent = formatThousands(currentNStr);
       elDisplayReading.hidden = true;
@@ -387,6 +390,12 @@
 
       const payload = { jobId: activeJobId, rawInput: n.toString() };
       lastDispatchedPayload = payload;
+      const cached = resultCache.get(payload.rawInput);
+      if (cached) {
+        handleWorkerMessage({ data: { jobId: activeJobId, stage: "fast", data: cached.fast } });
+        handleWorkerMessage({ data: { jobId: activeJobId, stage: "deep", data: cached.deep } });
+        return;
+      }
       initWorker();
       worker.postMessage(payload);
     };
@@ -457,6 +466,7 @@
     }
 
     if (stage === "fast" || stage === "basic") {
+      if (stage === "fast") lastFastResult = data;
       currentNStr = data.nStr;
       elDisplayNumber.textContent = formatThousands(data.nStr);
 
@@ -548,6 +558,15 @@
       if (stage === "deep") {
         analysisRunning = false;
         updateAnalysisStatus(data.incompleteReasons && data.incompleteReasons.length ? "partial" : "complete", data.incompleteReasons || []);
+        // Cache only finished analyses without unresolved checks; keep memory bounded.
+        if (lastFastResult && !(data.incompleteReasons || []).length) {
+          const entry = { fast: lastFastResult, deep: data };
+          if (JSON.stringify(entry).length < 60000) {
+            resultCache.delete(currentNStr);
+            resultCache.set(currentNStr, entry);
+            if (resultCache.size > 8) resultCache.delete(resultCache.keys().next().value);
+          }
+        }
       }
     }
   }
