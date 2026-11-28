@@ -439,13 +439,15 @@
     const categories = new Map();
     const row = (p, nested = false) => {
       const cls = "prop-entry-btn" + (p.highlight ? " is-notable" : "") + (activeClickedPropName === p.name ? " active-term" : "");
-      const proof = (p.proofs || []).map(e => `${e.conditional ? "조건을 만족해 함께 성립" : "포함 관계"}: ${e.note}`).join(" · ");
+      const proof = (nested ? [] : p.proofs || []).map(e => `${e.conditional ? "조건을 만족해 함께 성립" : "포함 관계"}: ${e.note}`).join(" · ");
+      const paths = nested ? (p.inclusionPaths || []).map(path => `<span class="property-inclusion-path">${path.map(step => escapeHtml(step.name)).join(' → ')}</span>`).join("") : "";
       return `<div class="prop-formula-item${nested ? " ancestor-item" : ""}" data-property-id="${escapeHtml(p.propertyId)}">
+        ${paths}
         <button type="button" class="${cls}" data-term="${escapeHtml(p.term || p.propertyId)}" data-prop-name="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button>
         ${p.confidence !== "proven" ? '<span class="property-probable">잠정 · 소수성 미증명</span>' : ""}
         ${p.formula ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>` : ""}
         ${proof ? `<span class="property-proof">${escapeHtml(proof)}</span>` : ""}
-        ${!nested && !showAllProperties && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>포함되는 상위 성질 ${p.ancestors.length}개</summary>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
+        ${!nested && !showAllProperties && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</summary><p class="property-relation-key">상위 성질은 더 넓은 분류입니다. →는 왼쪽 성질이면 오른쪽 성질도 항상 성립한다는 뜻입니다.</p>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
       </div>`;
     };
     for (const p of items) {

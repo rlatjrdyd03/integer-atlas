@@ -23,6 +23,8 @@
 .property-ancestors .ancestor-item { padding-left: 1rem; border-left: 2px solid var(--rule-light); margin: .5rem 0; }
 .property-proof { grid-column: 1 / -1; min-width: 0; display: block; color: var(--ink-secondary); font-size: .875rem; overflow-wrap: anywhere; }
 .property-probable { grid-column: 1 / -1; color: var(--rubric-red); font-size: .875rem; }
+.property-inclusion-path { grid-column: 1 / -1; min-width: 0; color: var(--slate-ink); font-size: .875rem; overflow-wrap: anywhere; }
+.property-relation-key { margin: .35rem 0 .65rem; font-size: .875rem; color: var(--ink-secondary); }
 
 *,
 *::before,

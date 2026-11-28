@@ -93,7 +93,22 @@
     const all = [...nodes.values()];
     const representatives = all.filter(p => !hidden.has(p.propertyId));
     for (const p of representatives) {
-      if (trueProven(p.propertyId)) p.ancestors = [...ancestors(p.propertyId)].map(id => nodes.get(id)).filter(Boolean);
+      if (!trueProven(p.propertyId)) continue;
+      // Keep paths local to this representative: a shared ancestor can have
+      // different explanations under different child properties.
+      const paths = new Map();
+      const walkPaths = path => {
+        const child = path[path.length - 1];
+        for (const edge of schema.unconditional_implications) {
+          if (edge.from_id !== child || !trueProven(edge.to_id) || path.includes(edge.to_id)) continue;
+          const next = [...path, edge.to_id];
+          if (!paths.has(edge.to_id)) paths.set(edge.to_id, []);
+          paths.get(edge.to_id).push(next.map(id => ({ id, name: definitions.get(id).label })));
+          walkPaths(next);
+        }
+      };
+      walkPaths([p.propertyId]);
+      p.ancestors = [...ancestors(p.propertyId)].filter(id => nodes.has(id)).map(id => ({ ...nodes.get(id), inclusionPaths: paths.get(id) || [] }));
     }
     for (const p of all) p.proofs = proofs.get(p.propertyId) || [];
     return { all, representatives, results, conflicts, categoryLabels, confirmedCount: all.filter(p => p.confidence === 'proven').length, probableCount: all.filter(p => p.confidence !== 'proven').length };

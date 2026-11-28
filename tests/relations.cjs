@@ -39,11 +39,20 @@ async function run() {
     const view = project({}, results, String(n));
     assert(view.conflicts.length === 0, `Unexpected conflict for ${n}: ${view.conflicts}`);
     assert(new Set(view.all.map(p => p.propertyId)).size === view.all.length, 'Duplicate IDs');
+    for (const owner of view.representatives) for (const ancestor of owner.ancestors) {
+      assert(ancestor.inclusionPaths.length > 0, 'Ancestor has no explanation path');
+      for (const route of ancestor.inclusionPaths) {
+        assert(route[0].id === owner.propertyId && route.at(-1).id === ancestor.propertyId, 'Path belongs to another representative');
+        for (let i = 1; i < route.length; i++) assert(browser.window.IntegerRelations.schema.unconditional_implications.some(e => e.from_id === route[i-1].id && e.to_id === route[i].id), 'Path contains an unproven or conditional edge');
+      }
+    }
     checks += 2;
   }
   let view = project({}, {prime: direct()}, '13');
   assert(view.representatives.length === 1 && view.representatives[0].propertyId === 'prime', 'Only prime should represent its parents');
   assert(view.all.filter(p => p.propertyId === 'squarefree').length === 1, 'Diamond ancestor counted twice');
+  const squarefreePaths = view.representatives[0].ancestors.find(p => p.propertyId === 'squarefree').inclusionPaths;
+  assert(squarefreePaths.some(p => p.map(s => s.id).join('/') === 'prime/squarefree') && squarefreePaths.some(p => p.map(s => s.id).join('/') === 'prime/cyclic_order/squarefree'), 'Alternative inclusion paths lost');
   assert(view.representatives[0].ancestors.some(p => p.propertyId === 'unitary_deficient'), 'Transitive ancestor missing');
   view = project({}, {prime: direct('unknown'), prime_power: direct()}, '13');
   assert(view.representatives.some(p => p.propertyId === 'prime_power'), 'Unknown child folded parent');
