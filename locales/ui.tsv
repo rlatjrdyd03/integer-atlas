@@ -1,0 +1,195 @@
+# Korean source|English|Japanese
+7이면 불가능, 그 외 가능|7: impossible; otherwise possible|7なら不可、それ以外は可能
+고도합성·초과잉수 탐색|Highly composite/superabundant search|高度合成数・超過剰数の探索
+두 세제곱수 합 탐색|Sum-of-two-cubes search|二立方和の探索
+리크렐 후보 검사|Lychrel-candidate check|リクレル数候補の判定
+메르센 합성수 분해|Mersenne-composite factorization|メルセンヌ合成数の分解
+약소수 인접 소수 탐색|Neighboring-prime search for weak primes|弱素数の隣接素数探索
+완전 거듭제곱 판정|Perfect-power check|完全冪の判定
+행운·울람 수|Lucky and Ulam numbers|幸運数とウラム数
+행운의 수 체|Lucky-number sieve|幸運数のふるい
+정수 분할수 수열|Partition-number sequence|分割数の数列
+계승·수열 판정|Factorial/sequence check|階乗・数列の判定
+각형 작도 가능|-gon is constructible|角形が作図可能
+약수 목록 생성 한도로 일부 약수 기반 성질 미판정|Some divisor-based checks are undecided due to the divisor-list generation budget|約数一覧の生成予算により、約数に基づく一部の性質が未判定
+소수성 미증명|primality unproven|素数性未証明
+잠정|Tentative|暫定
+일부 미판정|Some checks undecided|一部未判定
+백그라운드|background|バックグラウンド
+모든 정수|All integers|すべての整数
+모드|mode|モード
+기약원|irreducible element|既約元
+몫|quotient|商
+교차|alternating|交互
+최고치|record|最高値
+유효한 정수 형식이 아닙니다. 10진 정수(예: 1729, −43) 또는 거듭제곱·계승식(예: 2^64+1, 40!)을 입력하십시오.|Invalid format. Enter a decimal integer (e.g. 1729, −43) or a power/factorial expression (e.g. 2^64+1, 40!).|形式が正しくありません。十進整数（例：1729、−43）または冪・階乗の式（例：2^64+1、40!）を入力してください。
+최대 5,000자리 이하의 정수를 입력해 주십시오.|Enter an integer with at most 5,000 digits.|5,000桁以下の整数を入力してください。
+계승(k!) 표기는 800! 이하까지만 지원합니다.|Factorial notation is supported up to 800!.|階乗の表記は800!以下に対応しています。
+거듭제곱 결과가 허용 자릿수(약 4,500자리)를 초과합니다.|The power exceeds the allowed size (about 4,500 digits).|冪乗の結果が許容サイズ（約4,500桁）を超えています。
+정수록|Integer Atlas|整数アトラス
+입력 정의역 선택|Choose the integer domain|整数の範囲を選択
+정의역 모드|Domain mode|定義域モード
+양의 정수 (n ≥ 1)|Positive integers (n ≥ 1)|正の整数 (n ≥ 1)
+모든 정수 (음수·0 포함)|All integers (including 0 and negatives)|すべての整数（0・負数を含む）
+정수 입력|Integer input|整数の入力
+정수 또는 수식 입력 (예: 1729, 2^64 + 1, 40!)|Enter an integer or expression (e.g. 1729, 2^64 + 1, 40!)|整数または式を入力（例：1729、2^64 + 1、40!）
+인접 정수 이동|Move to an adjacent integer|隣の整数に移動
+이전 정수 (키보드 ↓)|Previous integer (↓)|前の整数（↓）
+다음 정수 (키보드 ↑)|Next integer (↑)|次の整数（↑）
+무작위 수|Random number|ランダムな数
+초기화|Clear|クリア
+예시 숫자|Example numbers|入力例
+예시:|Examples:|例：
+정수를 입력하거나 위 예시를 선택하면 해당 수의 성질과 소인수분해 과정이 표시됩니다.|Enter an integer or choose an example to see its properties and prime factorization.|整数を入力するか上の例を選ぶと、性質と素因数分解の過程を表示します。
+이 정수의 성질|Properties of this integer|この整数の性質
+계산 중단|Stop calculation|計算を停止
+미판정 안내 보기|Show undecided checks|未判定の詳細を表示
+소인수분해 과정|Prime factorization|素因数分解の過程
+연속 인수분해 진행 중…|Factoring…|素因数分解中…
+수학 용어 주석 및 해설|Mathematical definitions and notes|数学用語の定義と解説
+DEF. & SCHOLIA · 수론 용어 주석|DEF. & SCHOLIA · Number theory notes|DEF. & SCHOLIA · 数論の用語解説
+수론 성질 색인|Property index|性質の索引
+지원하는 검사에서 확인된 성질만 표시합니다. 계산이 끝나지 않은 성질은 미판정이며, 목록에 없다고 해당하지 않는 것은 아닙니다. 소수성에 의존하는 큰 수의 잠정 결과는 별도로 표시합니다.|Only properties found by the supported checks are shown. Unfinished checks are undecided; absence from the list does not prove a property false. Tentative results depending on large-number primality are marked separately.|対応する判定で確認した性質のみを表示します。計算が完了していない性質は未判定であり、一覧にないことは非該当の証明ではありません。大きな数の素数性に依存する暫定結果は区別して表示します。
+상위 성질|Broader properties|上位の性質
+닫기 ×|Close ×|閉じる ×
+DEF. · 각주 해설|DEF. · Definition|DEF. · 用語解説
+각주 닫기|Close definition|解説を閉じる
+기본 분류|Basic classification|基本分類
+소수 성질|Prime properties|素数の性質
+소인수 구조|Prime-factor structure|素因数の構造
+약수 구조|Divisor structure|約数の構造
+군의 위수|Group orders|群の位数
+수의 표현|Number representations|数の表現
+조합론 수열|Combinatorial sequences|組合せの数列
+십진 표기|Decimal digits|十進表記
+이진 표기|Binary digits|二進表記
+거듭제곱·기타 수열|Powers and other sequences|冪とその他の数列
+잠정 성질|Tentative properties|暫定的な性質
+기타 성질|Other properties|その他の性質
+성질 분석 중…|Analyzing properties…|性質を解析中…
+지원 범위 분석 완료|Supported checks complete|対応する判定が完了
+분석 종료 · 일부 미판정|Analysis finished · some checks undecided|解析終了・一部未判定
+분석 중단 · 일부 미판정|Analysis stopped · some checks undecided|解析停止・一部未判定
+입력을 기다리는 중|Waiting for input|入力待ち
+잠정 · 소수성 미증명|Tentative · primality not proven|暫定・素数性未証明
+조건을 만족해 함께 성립|Also follows under the stated condition|条件を満たすため併せて成立
+포함 관계|Inclusion|包含関係
+분해 과정 다시 보기|Replay factorization|分解過程を再生
+즉시 완료|Show final result|結果をすぐ表示
+유도 과정 펼치기|Show derivation|導出過程を表示
+유도 과정 접기|Hide derivation|導出過程を隠す
+분해 완주|Factorization complete|分解完了
+순차 분해 중…|Showing factorization steps…|分解手順を表示中…
+단계별 소인수 추출 유도|Prime-factor extraction steps|素因数を取り出す手順
+미분해 몫|Unfactored remainder|未分解の商
+소인수 탐색 시작…|Searching for prime factors…|素因数を探索中…
+소수(기약원)이므로 더 작은 양의 정수의 곱으로 분해되지 않습니다.|This is prime, so it has no factorization into smaller positive integers.|素数なので、より小さい正整数の積には分解できません。
+입력이 변경되어 이전 계산을 중단했습니다.|Input changed; the previous calculation was stopped.|入力が変更されたため、前の計算を停止しました。
+사용자가 계산을 중단했습니다. 확인된 결과는 유지하며, 나머지 성질은 미판정입니다.|Calculation stopped. Confirmed results are retained; remaining checks are undecided.|計算を停止しました。確認済みの結果は保持し、残りの性質は未判定です。
+정의역에 맞는 정수를 입력해 주세요.|Enter an integer in the selected domain.|選択した定義域に合う整数を入力してください。
+계산 중 오류가 발생했습니다.|A calculation error occurred.|計算中にエラーが発生しました。
+유효한 정수 형식이 아닙니다. 정수 또는 거듭제곱·계승식(예: 2^64 + 1, 40!)을 입력하십시오.|Invalid integer format. Enter an integer or an expression such as 2^64 + 1 or 40!.|整数の形式が正しくありません。整数または2^64 + 1、40!などの式を入力してください。
+모든 정수(ℤ) 모드로 전환|Switch to all integers (ℤ)|すべての整数（ℤ）に切り替え
+계산 엔진을 불러오지 못했습니다.|Could not load the calculation engine.|計算エンジンを読み込めませんでした。
+정수 해석 중 오류가 발생했습니다.|Could not interpret the integer.|整数の解釈中にエラーが発生しました。
+백그라운드 계산을 사용할 수 없습니다. 정적 웹 서버에서 다시 열어 주세요.|Background calculation is unavailable. Open the app through a static web server.|バックグラウンド計算を利用できません。静的Webサーバー経由で開いてください。
+백그라운드 Worker를 시작하지 못했습니다. 정적 웹 서버에서 다시 열어 주세요.|Could not start the background worker. Open the app through a static web server.|バックグラウンドWorkerを起動できません。静的Webサーバー経由で開いてください。
+소수성 검사 통과|Passed primality testing|素数判定を通過
+소수성 검사에서 합성수 확인|Primality testing confirmed compositeness|素数判定で合成数と確認
+큰 수의 소수성은 확률적 검사이며 확정 증명은 아닙니다|Large-number primality is probabilistic, not a proof|大きな数の素数性は確率的判定であり確定的な証明ではありません
+보조 소인수분해를 완료하지 못한 성질이 있습니다|Some properties require an unfinished auxiliary factorization|補助的な素因数分解が未完了の性質があります
+계산 시간 예산에 도달해 미판정|Undecided: calculation time budget reached|計算時間の予算に達したため未判定
+예상 작업 메모리가|Estimated working memory|推定作業メモリが
+를 넘어 미판정|exceeded; check undecided|を超えたため未判定
+초 탐색 예산에 도달해 미판정|second search budget reached; undecided|秒の探索予算に達したため未判定
+보조 소인수분해 시간 제한으로 일부 성질 미판정|Some checks are undecided due to the auxiliary factorization time budget|補助素因数分解の時間制限により一部未判定
+약수 목록 메모리 예산으로 반완전수·기묘한 수 미판정|Semiperfect/weird checks undecided due to the divisor-list memory budget|約数一覧のメモリ予算により半完全数・不思議数が未判定
+직접 판정과 관계 추론이 충돌했습니다.|Direct calculation conflicts with relation inference.|直接判定と関係による推論が矛盾しています。
+배타 관계가 충돌했습니다.|Mutually exclusive classifications conflict.|排他的な分類が矛盾しています。
+접기 ▴|Collapse ▴|閉じる ▴
+펼치기|Expand|開く
+현재|Currently|現在
+개 발견|found|件を確認
+의 상위 성질|: broader properties|の上位の性質
+단계 완주|steps complete|段階完了
+단계 진행 중|steps in progress|段階進行中
+총|total|計
+개|items|件
+회|iterations|回
+분리|extracted|を抽出
+확정|confirmed|確認
+원래|original|元の
+자리|digits|桁
+표기 숫자|notation digits|表記の数字
+소인수분해 표기 숫자|Factorization digit count|素因数分解表記の数字数
+기호·지수|symbols/exponent|記号・指数
+제외|excluded|除外
+포함|included|含む
+양의 약수|positive divisors|正の約数
+최대 소인수|Largest prime factor|最大素因数
+최대|maximum|最大
+모든 소인수 지수|All prime exponents|すべての素因数の指数
+소인수 지수들의 최대공약수|Gcd of prime exponents|素因数の指数の最大公約数
+소인수 합|sum of prime factors|素因数の和
+서로 다른 소인수|distinct prime factors|異なる素因数
+중복 포함|with multiplicity|重複を含む
+중복을 포함한 두 소인수의 자릿수가 같지 않음|Not a product of two primes with equal digit lengths|重複を含む2素因数の桁数が一致しない
+두 소인수|Two prime factors|2個の素因数
+십진 자릿수 곱|Product of decimal digits|十進法の各桁の積
+축약한 수|reduced value|縮約した数
+이면 불가능|means no representation|なら表現不可
+그 외 가능|otherwise representable|それ以外は表現可能
+인 모든 소인수의 지수가 짝수이면 두 제곱수 합|: all such prime factors have even exponents ⇒ a sum of two squares|の素因数の指数がすべて偶数なら二平方和
+인 모든 소인수의 지수가 짝수이면|: all such prime factors have even exponents ⇒|の素因数の指数がすべて偶数なら
+인 소인수가 존재하면 양의 정수 직각삼각형의 빗변|: a prime factor in this class ⇒ an integer right-triangle hypotenuse|の素因数があれば整数直角三角形の斜辺
+꼴|form|の形
+이 양의 정수가 아님|is not a positive integer|は正整数ではない
+은 소수|is prime|は素数
+이상의 소수 조건을 만족하지 않음|or larger prime condition is not met|以上の素数という条件を満たさない
+인접 소수 탐색 미완료|Adjacent-prime search unfinished|隣接素数の探索が未完了
+이전 소수|previous prime|直前の素数
+다음 소수|next prime|直後の素数
+이진 표기|Binary digits|二進表記
+선행|leading|先頭の
+빈도|counts|出現回数
+자리 초과|digits exceeded|桁を超過
+에 증가·감소 방향이 모두 존재| has both increasing and decreasing digits|に桁の増加と減少の両方がある
+의 십진 전개에|in the decimal expansion of|の十進表記に
+한 번씩|once each|各1回
+둘 다 완전수|both perfect numbers|どちらも完全数
+무제곱인자 합성수|squarefree composite|平方因子のない合成数
+부분합 가능|subset sum exists|部分和が存在
+진약수|proper divisors|真の約数
+유일 쌍합|unique pair sum|一意な2項和
+주기|period|周期
+회 회문 미도달|iterations without a palindrome|回で回文に未到達
+인 약수 존재|divisor exists|となる約数が存在
+소인수 탐색|Prime-factor search|素因数の探索
+탐색|search|探索
+검사|check|判定
+생성|generation|生成
+전수|exhaustive|全探索
+증인|witness|証拠
+순환|cycle|巡回
+시간 제한|time limit|時間制限
+기준으로|based on|に基づく
+미판정|undecided|未判定
+부분합|subset sum|部分和
+역토션트|inverse totient|逆トーシェント
+약수 목록|Divisor list|約数一覧
+극값 수 후보|Extremal-number candidates|極値数の候補
+확장 수열|Extended sequences|拡張数列
+수열 항|Sequence terms|数列の項
+앞 소수|Previous prime|直前の素数
+뒤 소수|Next prime|直後の素数
+생성자|generator|生成元
+직접|direct|直接
+로 전환하십시오|switch to|に切り替えてください
+의 성질을 보려면|to view properties of|の性質を見るには
+에서는|in this mode|では
+이상의 자연수만 다룹니다|only positive integers or larger are accepted|以上の正整数のみを扱います
+자리 이하의 정수를 입력해 주십시오|enter an integer with at most this many digits|桁以下の整数を入力してください
+표기는|notation|の表記は
+이하까지만 지원합니다|is the maximum supported value|以下のみ対応しています
+거듭제곱 결과가 허용 자릿수|Power result exceeds the allowed digit count|冪乗結果が許容桁数
+를 초과합니다|exceeded|を超えています

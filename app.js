@@ -760,7 +760,7 @@
     const keys = Object.keys(window.MATH_GLOSSARY || {});
     elGlossaryIndexList.innerHTML = keys
       .map(k => {
-        const entry = window.MATH_GLOSSARY[k];
+        const entry = window.I18n.glossary(k);
         const shortName = entry.title.split("(")[0].trim();
         return `<button type="button" class="index-chip${k === activeGlossaryKey ? " active" : ""}" data-term="${escapeHtml(k)}">${escapeHtml(shortName)}</button>`;
       })
@@ -798,7 +798,7 @@
   }
 
   function showGlossaryTerm(key, triggeredByUserClick = false, clickedPropName = null) {
-    const entry = window.MATH_GLOSSARY && window.MATH_GLOSSARY[key];
+    const entry = window.I18n.glossary(key);
     if (!entry) return;
     const mobile = window.matchMedia("(max-width: 940px)").matches;
     if (triggeredByUserClick === true && mobile && !elMobileDrawer.hidden && mobileGlossarySelection?.key === key && mobileGlossarySelection?.name === clickedPropName) {
@@ -814,6 +814,10 @@
     document.getElementById("glossarySymbol").textContent = entry.symbol;
     document.getElementById("glossaryDef").textContent = entry.def;
     document.getElementById("glossaryNote").textContent = entry.note;
+    document.getElementById("mobileGlossaryTitle").textContent = entry.title;
+    document.getElementById("mobileGlossarySymbol").textContent = entry.symbol;
+    document.getElementById("mobileGlossaryDef").textContent = entry.def;
+    document.getElementById("mobileGlossaryNote").textContent = entry.note;
 
     // 우측 색인 칩은 key 기준으로, 본문 성질 버튼은 클릭된 개별 성질 이름 기준으로 정확히 하나만 강조
     document.querySelectorAll(".index-chip").forEach(chip => {
@@ -833,10 +837,6 @@
       }
 
       if (mobile && elMobileDrawer) {
-        document.getElementById("mobileGlossaryTitle").textContent = entry.title;
-        document.getElementById("mobileGlossarySymbol").textContent = entry.symbol;
-        document.getElementById("mobileGlossaryDef").textContent = entry.def;
-        document.getElementById("mobileGlossaryNote").textContent = entry.note;
         elMobileDrawer.hidden = false;
         mobileGlossarySelection = { key, name: clickedPropName };
         const selected = [...document.querySelectorAll(".prop-entry-btn")].find(btn => btn.getAttribute("data-term") === key && btn.getAttribute("data-prop-name") === clickedPropName);
@@ -928,6 +928,11 @@
       const propName = termTrigger.getAttribute("data-prop-name") || null;
       showGlossaryTerm(termTrigger.getAttribute("data-term"), !fromIndex, propName);
     }
+  });
+
+  document.addEventListener("integeratlas:languagechange", () => {
+    buildGlossaryIndex();
+    showGlossaryTerm(activeGlossaryKey, "init", activeClickedPropName);
   });
 
   // 초기 실행

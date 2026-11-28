@@ -1,0 +1,139 @@
+# Korean display name|English|Japanese
+하샤드 수|Harshad number|ハーシャッド数
+키스 수|Keith number|キース数
+택시수|Taxicab number|タクシー数
+10진 회문수|Decimal palindrome|十進回文数
+2진 회문수|Binary palindrome|二進回文数
+양의 정수 (자연수)|Positive integer|正の整数（自然数）
+양의 정수|Positive integer|正の整数
+자연수|Natural number|自然数
+음의 정수|Negative integer|負の整数
+영 (Zero)|Zero|零
+영|Zero|零
+단수 (가역원)|Unit|単元
+단수|Unit|単元
+가역원|Unit|単元
+홀수|Odd|奇数
+음의 소원 (−p)|Negative prime element (−p)|負の素元（−p）
+음의 소원|Negative prime element|負の素元
+음의 합성 정수|Negative composite integer|負の合成整数
+유일한 짝수 소수|Only even prime|唯一の偶素数
+피타고라스 소수|Pythagorean prime|ピタゴラス素数
+가우스 소수|Gaussian prime|ガウス素数
+쌍둥이 소수|Twin prime|双子素数
+사촌 소수|Cousin prime|いとこ素数
+섹시 소수|Sexy prime|セクシー素数
+소피 제르맹 소수|Sophie Germain prime|ソフィー・ジェルマン素数
+안전 소수|Safe prime|安全素数
+첸 소수|Chen prime|陳素数
+회문 소수|Palindromic prime|回文素数
+뒤집어도 소수 (Emirp)|Emirp|エマープ
+뒤집어도 소수|Emirp|エマープ
+전임 순환소수|Full reptend prime|完全循環素数
+메르센 소수|Mersenne prime|メルセンヌ素数
+윌슨 소수|Wilson prime|ウィルソン素数
+비퍼리히 소수|Wieferich prime|ヴィーフェリッヒ素数
+프로트 소수|Proth prime|プロス素数
+쿨렌 소수|Cullen prime|カレン素数
+우달 소수|Woodall prime|ウッダル素数
+와그스태프 소수|Wagstaff prime|ワグスタッフ素数
+좌절단 소수|Left-truncatable prime|左切り詰め可能素数
+우절단 소수|Right-truncatable prime|右切り詰め可能素数
+양방향 절단 소수|Two-sided truncatable prime|両側切り詰め可能素数
+순환 소수|Circular prime|循環素数
+고립 소수|Isolated prime|孤立素数
+강소수|Strong prime|強素数
+균형 소수|Balanced prime|均衡素数
+팩토리얼 소수|Factorial prime|階乗素数
+유클리드 소수 (소수계승 소수)|Euclid prime (primorial prime)|ユークリッド素数（素数階乗素数）
+유클리드 소수|Euclid prime|ユークリッド素数
+소수계승 소수|Primorial prime|素数階乗素数
+완전제곱수|Perfect square|平方数
+완전세제곱수|Perfect cube|立方数
+완전 거듭제곱수|Perfect power|完全冪
+두 제곱수의 합인 수|Sum of two squares|二平方和
+두 양의 세제곱수의 합인 수|Sum of two positive cubes|正の二立方和
+하디–라마누잔 택시수|Hardy–Ramanujan taxicab number|ハーディ・ラマヌジャンのタクシー数
+택시형 다중 세제곱 합 수|Multiple two-cube representations|複数の二立方和表現
+사다리꼴수 (예분수)|Polite number|連続整数和で表せる数
+사다리꼴수|Polite number|連続整数和で表せる数
+예분수|Polite number|連続整数和で表せる数
+삼각수|Triangular number|三角数
+오각수|Pentagonal number|五角数
+육각수|Hexagonal number|六角数
+칠각수|Heptagonal number|七角数
+팔각수|Octagonal number|八角数
+중심육각수|Centered hexagonal number|中心付き六角数
+별수 (육각성수)|Star number|星型数
+별수|Star number|星型数
+육각성수|Star number|星型数
+삼각뿔수|Tetrahedral number|四面体数
+사면체수|Tetrahedral number|四面体数
+사각뿔수|Square pyramidal number|四角錐数
+팔면체수|Octahedral number|八面体数
+피보나치 수|Fibonacci number|フィボナッチ数
+루카스 수|Lucas number|リュカ数
+계승수 (팩토리얼 수)|Factorial number|階乗数
+계승수|Factorial number|階乗数
+계승|Factorial|階乗
+팩토리얼 수|Factorial number|階乗数
+소수계승수|Primorial number|素数階乗数
+카탈랑 수|Catalan number|カタラン数
+펠 수|Pell number|ペル数
+모츠킨 수|Motzkin number|モツキン数
+벨 수|Bell number|ベル数
+트리보나치 수|Tribonacci number|トリボナッチ数
+파도반 수|Padovan number|パドヴァン数
+교란순열 수|Derangement number|完全順列数
+이중계승수|Double factorial|二重階乗
+초계승수|Superfactorial|超階乗
+과잉계승수|Hyperfactorial|ハイパー階乗
+야콥스탈 수|Jacobsthal number|ヤコブスタール数
+슈뢰더 수|Schröder number|シュレーダー数
+델라누아 중앙수|Central Delannoy number|中心ドランノワ数
+게으른 케이터러 수|Lazy caterer's number|怠け者の仕出し屋の数
+케이크 수|Cake number|ケーキ数
+행운의 수|Lucky number|幸運数
+울람 수|Ulam number|ウラム数
+친화수|Amicable number|友愛数
+우애수|Amicable number|友愛数
+부부수|Betrothed number|婚約数
+혼약수|Betrothed number|婚約数
+배수완전수|Multiperfect number|倍積完全数
+반완전수|Semiperfect number|半完全数
+기묘한 수|Weird number|不思議数
+제곱 인자 없는 수|Squarefree number|平方因子を持たない数
+제곱 인자 있는 수|Nonsquarefree number|平方因子を持つ数
+쐐기수|Sphenic number|スフェニック数
+카마이클 수|Carmichael number|カーマイケル数
+아킬레스 수|Achilles number|アキレス数
+정규수 (5-평활수)|Regular number (5-smooth)|正則数（5-滑らかな数）
+정규수|Regular number|正則数
+평활수|Smooth number|滑らかな数
+법 원시근을 갖는 수|Modulus admitting a primitive root|原始根を持つ法
+오레 조화수|Ore harmonic number|オーレの調和数
+단일숫자수|Repdigit|ゾロ目数
+레퓨닛|Repunit|レピュニット
+범숫자수|Pandigital number|パンデジタル数
+암스트롱 수|Armstrong number|アームストロング数
+자아도취 수|Narcissistic number|ナルシシスト数
+자가수|Self number|自己数
+셀프 넘버|Self number|自己数
+자기동형수|Automorphic number|自己同形数
+카프리카 수|Kaprekar number|カプレカ数
+팩토리온|Factorion|ファクトリオン
+뮌하우젠 수|Münchhausen number|ミュンヒハウゼン数
+주케르만 수|Zuckerman number|ズッカーマン数
+모란 수|Moran number|モラン数
+사악한 수|Evil number|イーヴィル数
+가증스러운 수|Odious number|オディアス数
+순환수|Cyclic number|巡回数
+파동수|Undulating number|波状数
+초회문수|Super-palindrome|超回文数
+메르센 수|Mersenne number|メルセンヌ数
+페르마 수|Fermat number|フェルマー数
+쿨렌 수|Cullen number|カレン数
+우달 수|Woodall number|ウッダル数
+제곱수|power|乗数
+무제곱인자수|Squarefree number|平方因子を持たない数
+이진 균형수|Balanced binary number|二進平衡数

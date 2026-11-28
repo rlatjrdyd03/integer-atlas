@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=ancestor-dialog-1" />
+  <link rel="stylesheet" href="styles.css?v=languages-1" />
 </head>
 <body>
   <div class="page-frame">
@@ -15,6 +15,14 @@
     <header class="masthead">
       <div class="masthead-title-row">
         <h1 class="journal-title">정수록</h1>
+        <label class="language-picker" data-no-i18n>
+          <span class="sr-only">Language / 言語 / 언어</span>
+          <select id="languageSelect" aria-label="Language / 言語 / 언어">
+            <option value="ko">한국어</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+          </select>
+        </label>
 
         <!-- 두 가지 모드 전환기 (자연수 ℕ / 모든 정수 ℤ) -->
         <fieldset class="domain-switch" aria-label="입력 정의역 선택">
@@ -80,7 +88,7 @@
             <span class="entry-kicker" id="entrySectionTag">INTEGER ENTRY</span>
           </div>
           <div class="entry-canonical-num" id="displayNumber">1,729</div>
-          <p class="entry-reading" id="displayReading">1,729</p>
+          <p class="entry-reading" id="displayReading" data-no-i18n>1,729</p>
         </article>
 
         <!-- § 1. 이 정수가 지닌 성질 목록 -->
@@ -166,6 +174,8 @@
   <script src="glossary.js?v=taxonomy-1"></script>
   <script src="taxonomy/data.js?v=ancestor-dialog-1"></script>
   <script src="taxonomy/relations.js?v=ancestor-dialog-1"></script>
-  <script src="app.js?v=ancestor-dialog-1"></script>
+  <script src="locales/catalog.js?v=languages-1"></script>
+  <script src="locales/i18n.js?v=languages-1"></script>
+  <script src="app.js?v=languages-1"></script>
 </body>
 </html>
