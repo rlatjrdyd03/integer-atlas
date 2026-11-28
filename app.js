@@ -447,7 +447,7 @@
         ${p.confidence !== "proven" ? '<span class="property-probable">잠정 · 소수성 미증명</span>' : ""}
         ${p.formula ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>` : ""}
         ${proof ? `<span class="property-proof">${escapeHtml(proof)}</span>` : ""}
-        ${!nested && !showAllProperties && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</summary><p class="property-relation-key">상위 성질은 더 넓은 분류입니다. →는 왼쪽 성질이면 오른쪽 성질도 항상 성립한다는 뜻입니다.</p>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
+        ${!nested && !showAllProperties && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</summary>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
       </div>`;
     };
     for (const p of items) {
