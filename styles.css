@@ -17,6 +17,13 @@
   --font-mono: "IBM Plex Mono", Consolas, monospace;
 }
 
+.property-view-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1rem 0; }
+.property-ancestors { flex-basis: 100%; margin: .25rem 0 .5rem; color: var(--ink-secondary); font-size: .9rem; }
+.property-ancestors summary { cursor: pointer; padding: .35rem 0; }
+.property-ancestors .ancestor-item { padding-left: 1rem; border-left: 2px solid var(--rule-light); margin: .5rem 0; }
+.property-proof { display: block; flex-basis: 100%; color: var(--ink-secondary); font-size: .875rem; overflow-wrap: anywhere; }
+.property-probable { color: var(--rubric-red); font-size: .875rem; }
+
 *,
 *::before,
 *::after {

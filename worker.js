@@ -913,6 +913,147 @@ function __compendiumWorkerMain(workerScope) {
   }
 
   // --- 1단계 즉시 성질 및 순수 수식 생성 ---
+  // Registry results retain false/unknown as well as displayed true results.
+  function relationResult(state, formula, confidence = "proven", facts = {}) {
+    return { state: state === null ? "unknown" : state ? "true" : "false", confidence, formula, evidence: formula, facts, source: "direct" };
+  }
+
+  async function collectTaxonomyFast(n, prime, publish) {
+    const results = {};
+    const put = (id, value, formula, confidence, facts) => { results[id] = relationResult(value, formula, confidence, facts); };
+    if (n < 0n) return results;
+    put("even", n % 2n === 0n, "n ≡ 0 (mod 2)");
+    let reduced = n, power = 0;
+    while (reduced > 0n && reduced % 4n === 0n) { reduced /= 4n; power++; }
+    put("three_squares", reduced % 8n !== 7n, `n = 4^${power} × ${fmtBig(reduced)}; 축약한 수 mod 8 = ${reduced % 8n} (7이면 불가능, 그 외 가능)`);
+    if (n === 0n) {
+      put("two_squares", true, "0² + 0² = 0");
+      put("loeschian", true, "0² + 0×0 + 0² = 0");
+      publish(results);
+      return results;
+    }
+    const binary = n.toString(2), ones = binary.split("1").length - 1;
+    put("binary_balanced", ones * 2 === binary.length, `이진 표기: 1 ${ones}개, 0 ${binary.length - ones}개 (선행 0 제외)`);
+    const digits = n.toString();
+    const counts = Array(10).fill(0);
+    for (const ch of digits) counts[Number(ch)]++;
+    put("autobiographical", digits.length <= 10 && counts.every((count, i) => count === (i < digits.length ? Number(digits[i]) : 0)), `digits(n) = [${digits.length <= 10 ? digits.split("").join(", ") : "10자리 초과"}], 빈도 = [${counts.join(", ")}]`);
+    const primeConfidence = n < (1n << 64n) ? "proven" : "probable";
+    if (n >= 2n) {
+      put("prime", prime, prime ? `소수성 검사 통과: ${fmtBig(n)}` : "소수성 검사에서 합성수 확인", prime ? primeConfidence : "proven");
+      put("composite", !prime, prime ? "소수성 검사 통과" : "소수성 검사에서 합성수 확인", prime ? primeConfidence : "proven");
+    }
+    let residual = n - 1n, a = 0, b = 0;
+    if (residual > 0n) {
+      while (residual % 2n === 0n) { residual /= 2n; a++; }
+      while (residual % 3n === 0n) { residual /= 3n; b++; }
+    }
+    put("pierpont_prime", prime && residual === 1n, `n − 1 = 2^${a} × 3^${b} × ${fmtBig(residual)}; n은 소수`, prime && residual === 1n ? primeConfidence : "proven");
+    publish(results);
+    await yieldSlice();
+    if (prime && n > 2n) {
+      let lower = n - 2n, upper = n + 2n, complete = true;
+      if (n === 3n) lower = 2n;
+      let steps = 0;
+      for (const direction of [-1n, 1n]) {
+        let candidate = direction < 0n ? lower : upper;
+        while (!isProbablePrime(candidate)) {
+          if (!allowWork("약소수 인접 소수 탐색")) { complete = false; break; }
+          candidate += 2n * direction;
+          if ((++steps & 15) === 0) await yieldSlice();
+        }
+        if (direction < 0n) lower = candidate; else upper = candidate;
+        if (!complete) break;
+      }
+      put("weak_prime", complete ? 2n*n < lower+upper : null, complete ? `2n = ${fmtBig(2n*n)}, 이전 소수 + 다음 소수 = ${fmtBig(lower)} + ${fmtBig(upper)} = ${fmtBig(lower+upper)}` : "인접 소수 탐색 미완료", upper < (1n << 64n) ? "proven" : "probable");
+    } else put("weak_prime", false, "3 이상의 소수 조건을 만족하지 않음");
+    publish(results);
+    await yieldSlice();
+    let coefficient = 1n, index = 0, complete = true;
+    while (coefficient < n) {
+      if (!allowWork("중앙 이항계수 탐색")) { complete = false; break; }
+      coefficient = coefficient * 2n * BigInt(2*index + 1) / BigInt(index + 1);
+      index++;
+      if ((index & 127) === 0) await yieldSlice();
+    }
+    put("central_binomial", complete ? coefficient === n : null, `C(${2*index}, ${index}) = ${fmtBig(coefficient)}`, "proven", complete && coefficient === n ? { "central_binomial.index": index } : {});
+    publish(results);
+    await yieldSlice();
+    // Euler's pentagonal recurrence avoids enumerating partitions.
+    const partitions = [1n];
+    let j = 0;
+    complete = true;
+    while (partitions[j] < n) {
+      if (!allowWork("정수 분할수 탐색") || !allowMemory("정수 분할수 수열", BigInt(partitions.length + 1) * BigInt(digits.length * 2 + 48))) { complete = false; break; }
+      j++;
+      let value = 0n;
+      for (let k = 1; ; k++) {
+        const g1 = k*(3*k-1)/2, g2 = k*(3*k+1)/2;
+        if (g1 > j) break;
+        const sign = k % 2 ? 1n : -1n;
+        value += sign * partitions[j-g1];
+        if (g2 <= j) value += sign * partitions[j-g2];
+      }
+      partitions.push(value);
+      if ((j & 63) === 0) await yieldSlice();
+    }
+    put("partition_number", complete ? partitions[j] === n : null, `p(${n === 1n ? "0) = p(1" : j}) = ${fmtBig(partitions[j])}`, "proven", complete && partitions[j] === n ? { indices: n === 1n ? [0, 1] : [j] } : {});
+    publish(results);
+    return results;
+  }
+
+  function collectTaxonomyFactors(n, factors) {
+    const results = {};
+    if (n <= 0n) return results;
+    const proven = factors.every(f => f.p < (1n << 64n));
+    const confidence = proven ? "proven" : "probable";
+    const put = (id, value, formula, facts = {}) => { results[id] = relationResult(value, formula, confidence, facts); };
+    const omega = factors.reduce((s, f) => s + f.exp, 0);
+    const sigma = factors.reduce((s, f) => s * (f.p ** BigInt(f.exp+1) - 1n)/(f.p-1n), 1n);
+    const unitary = factors.reduce((s, f) => s*(1n + f.p**BigInt(f.exp)), 1n);
+    const phi = factors.reduce((s, f) => s/f.p*(f.p-1n), n);
+    const cost = n === 1n ? 1 : factors.reduce((s, f) => s + f.pStr.length + (f.exp > 1 ? String(f.exp).length : 0), 0);
+    const digits = n.toString();
+    const primePower = factors.length === 1;
+    const factorExpr = factors.map(f => `${fmtBig(f.p)}^${f.exp}`).join(" × ") || "1";
+    const prime = omega === 1;
+    if (n >= 2n) {
+      put("prime", prime, `${fmtBig(n)} = ${factorExpr}`);
+      put("composite", !prime, `${fmtBig(n)} = ${factorExpr}`);
+      // Finding two factors proves compositeness even if their primality is tentative.
+      if (!prime) results.composite.confidence = "proven";
+      put("prime_power", primePower, `${fmtBig(n)} = ${factorExpr}`, primePower ? { "prime_power.e": factors[0].exp } : {});
+      put("composite_prime_power", primePower && omega >= 2, `${fmtBig(n)} = ${factorExpr}`);
+      put("semiprime", omega === 2, `Ω(n) = ${omega}; n = ${factorExpr}`);
+      const expanded = omega === 2 ? factors.flatMap(f => Array(f.exp).fill(f)) : [];
+      const brilliant = omega === 2 && expanded[0].pStr.length === expanded[1].pStr.length;
+      put("brilliant", brilliant, brilliant ? `${fmtBig(n)} = ${fmtBig(expanded[0].p)} × ${fmtBig(expanded[1].p)}; 두 소인수 ${expanded[0].pStr.length}자리` : "중복을 포함한 두 소인수의 자릿수가 같지 않음", brilliant ? { "brilliant.p": expanded[0].pStr, "brilliant.q": expanded[1].pStr } : {});
+      const max = factors.length ? factors[factors.length-1].p : 0n;
+      put("unusual", max*max > n, `최대 소인수 P = ${fmtBig(max)}, P² ${max*max > n ? ">" : "≤"} n`);
+      const eg = factors.reduce((s, f) => gcd(s, BigInt(f.exp)), 0n);
+      put("perfect_power", eg >= 2n, `소인수 지수들의 최대공약수 = ${eg}; n = ${factorExpr}`);
+      const denominator = sigma-n-1n;
+      const hyper = denominator > 0n && (n-1n) % denominator === 0n;
+      const k = hyper ? (n-1n)/denominator : 0n;
+      put("hyperperfect", hyper, hyper ? `n = 1 + ${fmtBig(k)} × (σ(n) − n − 1)` : "(n−1)/(σ(n)−n−1)이 양의 정수가 아님", hyper ? { "hyperperfect.k": k.toString() } : {});
+      // k can exceed Number precision; conditional comparisons use exact decimal integers.
+      if (hyper && k <= BigInt(Number.MAX_SAFE_INTEGER)) results.hyperperfect.facts["hyperperfect.k"] = Number(k);
+      const product = [...digits].reduce((s, ch) => s*BigInt(ch), 1n);
+      const factorSum = factors.reduce((s, f) => s + f.p*BigInt(f.exp), 0n);
+      put("rhonda", product === 10n*factorSum, `십진 자릿수 곱 = ${fmtBig(product)}, 10 × 소인수 합(중복 포함) = ${fmtBig(10n*factorSum)}`);
+    }
+    put("powerful", factors.every(f => f.exp >= 2), `n = ${factorExpr}; 모든 소인수 지수 ≥ 2 (1 포함)`);
+    put("squarefree", factors.every(f => f.exp === 1), `n = ${factorExpr}; 모든 소인수 지수 = 1 (1 포함)`);
+    put("cyclic_order", gcd(n, phi) === 1n, `gcd(n, φ(n)) = gcd(${fmtBig(n)}, ${fmtBig(phi)}) = ${gcd(n, phi)}`);
+    for (const [id, cmp] of [["deficient", -1], ["perfect", 0], ["abundant", 1]]) put(id, (sigma < 2n*n ? -1 : sigma > 2n*n ? 1 : 0) === cmp, `σ(n) = ${fmtBig(sigma)}, 2n = ${fmtBig(2n*n)}`);
+    for (const [id, cmp] of [["unitary_deficient", -1], ["unitary_perfect", 0], ["unitary_abundant", 1]]) put(id, (unitary < 2n*n ? -1 : unitary > 2n*n ? 1 : 0) === cmp, `σ*(n) = ∏(1+p^e) = ${fmtBig(unitary)}, 2n = ${fmtBig(2n*n)}`);
+    for (const [id, cmp] of [["frugal", -1], ["equidigital", 0], ["extravagant", 1]]) put(id, (cost < digits.length ? -1 : cost > digits.length ? 1 : 0) === cmp, `소인수분해 표기 숫자 ${cost}개, 원래 ${digits.length}자리 (기호·지수 1 제외)`);
+    put("two_squares", factors.every(f => f.p % 4n !== 3n || f.exp % 2 === 0), "3 mod 4인 모든 소인수의 지수가 짝수이면 두 제곱수 합");
+    put("loeschian", factors.every(f => f.p % 3n !== 2n || f.exp % 2 === 0), "2 mod 3인 모든 소인수의 지수가 짝수이면 x²+xy+y² 꼴");
+    put("hypotenuse", factors.some(f => f.p % 4n === 1n), "1 mod 4인 소인수가 존재하면 양의 정수 직각삼각형의 빗변");
+    return results;
+  }
+
   async function collectFastProperties(n, onProgress = () => {}) {
     workStarts = new Map();
     const absN = absBig(n);
@@ -931,6 +1072,8 @@ function __compendiumWorkerMain(workerScope) {
       algebraic: [],
       digits: []
     };
+
+    let relationResults = {};
 
     // 1) 부호·단수·홀짝·소수성
     if (isPos) {
@@ -990,8 +1133,12 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
+    relationResults = await collectTaxonomyFast(n, isPrimeAbs, partial => {
+      relationResults = { ...partial };
+      onProgress({ isPrimeAbs, groups, relationResults });
+    });
     if (!isNeg) {
       const sum = sumDecimalDigitsStr(absStr);
       if (sum ** 3n === n) groups.digits.push({ name: "듀드니 수", term: "dudeney", formula: `S_10(${nDisp})^3 = ${sum}^3 = ${nDisp}` });
@@ -1021,7 +1168,7 @@ function __compendiumWorkerMain(workerScope) {
         if (/^1+$/.test(root)) groups.algebraic.push({ name: "뎀로 수", term: "demlo", formula: `${fmtBig(root)}^2 = ${nDisp}` });
       }
     }
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 2) 소수 세부 성질 + 수식
     if (isPos && isPrimeAbs) {
@@ -1357,7 +1504,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 직사각수: 4n + 1 = (2k + 1)^2 (k >= 0).
     if (!isNeg && isPerfectSquare(4n * n + 1n)) {
@@ -1371,7 +1518,7 @@ function __compendiumWorkerMain(workerScope) {
       if (pair) groups.algebraic.push({ name: "릴랜드 수", term: "leyland", highlight: true, formula: `${pair.x}^${pair.y} + ${pair.y}^${pair.x} = ${nDisp}` });
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 입력 n은 거듭제곱의 값이 아니라 지수이다. 십진 전개를 직접 검사한다.
     if (!isNeg && allowMemory("묵시록 거듭제곱수", n * 2n + 64n)) {
@@ -1436,7 +1583,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 두 양의 세제곱수의 합 / 택시수
     if (isPos && n >= 2n) {
@@ -1610,7 +1757,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 주요 수열
     if (!isNeg) {
@@ -2054,7 +2201,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 4) 자릿수 및 이진 성질 + 수식
     let digitSum = 0n;
@@ -2111,7 +2258,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 셀프 넘버 (자가수, Self / Colombian Number: m + S_10(m) = n 인 생성자 m 없음)
     if (isPos) {
@@ -2277,7 +2424,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ isPrimeAbs, groups });
+    onProgress({ isPrimeAbs, groups, relationResults });
     await yieldSlice();
     // 키스 수 (Keith / Repfigit Number: 자릿수 초기항 k-덧셈 재귀에서 자기 자신 도달)
     if (isPos && len >= 2) {
@@ -2421,7 +2568,7 @@ function __compendiumWorkerMain(workerScope) {
       });
     }
 
-    return { isPrimeAbs, groups };
+    return { isPrimeAbs, groups, relationResults };
   }
 
   // --- 2단계 완전 소인수분해 완료 후 약수·소인수 성질 + 순수 수식 생성 ---
@@ -2435,8 +2582,10 @@ function __compendiumWorkerMain(workerScope) {
     const divisorProps = [];
     const extraAlgebraic = [];
     const extraDigits = [];
+    const relationResults = collectTaxonomyFactors(n, sortedFactors);
+    const factorConfidence = sortedFactors.every(f => f.p < (1n << 64n)) ? "proven" : "probable";
 
-    if (isZero) return { divisorProps, extraAlgebraic, extraDigits };
+    if (isZero) return { divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence };
     if (absN === 1n) {
       if (isPos) {
         divisorProps.push({ name: "부족수", term: "abundance", formula: `s(1) = 0 < 1` });
@@ -2448,8 +2597,8 @@ function __compendiumWorkerMain(workerScope) {
         divisorProps.push({ name: "산술수", term: "arithmetic", formula: `σ(1) ÷ d(1) = 1 ÷ 1 = 1 ∈ ℕ` });
         divisorProps.push({ name: "거의 완전수", term: "almost_perfect", formula: `s(1) = 0 = 1 − 1` });
       }
-      extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: `1^2 + 0^2 = 1` });
-      return { divisorProps, extraAlgebraic, extraDigits };
+      if (isPos) extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: `1^2 + 0^2 = 1` });
+      return { divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence };
     }
 
     let divCount = 1n;
@@ -2511,7 +2660,7 @@ function __compendiumWorkerMain(workerScope) {
       if (reciprocals === absN) divisorProps.push({ name: "일차 유사완전수", term: "primary_pseudoperfect", formula: `1 + ${sortedFactors.map(f => `${nDisp}/${fmtBig(f.pStr)}`).join(" + ")} = ${nDisp}` });
       if (divSum === 2n * absN - 1n) divisorProps.push({ name: "거의 완전수", term: "almost_perfect", formula: `s(${nDisp}) = ${fmtBig(divSum - absN)} = ${nDisp} − 1` });
     }
-    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    onProgress({ divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence });
     await yieldSlice();
     if (isPos) {
       if (isPerfectValue(divCount) === true && isPerfectValue(divSum) === true) divisorProps.push({ name: "숭고수", term: "sublime", highlight: true, formula: `d(${nDisp}) = ${fmtBig(divCount)}, σ(${nDisp}) = ${fmtBig(divSum)} (둘 다 완전수)` });
@@ -2537,7 +2686,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    onProgress({ divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence });
     await yieldSlice();
     // 고도합성수 (Highly Composite Number) 및 초과잉수 (Superabundant Number)
     const { HIGHLY_COMPOSITE_MAP, SUPERABUNDANT_MAP } = isPos ? getExtremalMaps(absN, sortedFactors) : { HIGHLY_COMPOSITE_MAP: new Map(), SUPERABUNDANT_MAP: new Map() };
@@ -2561,7 +2710,7 @@ function __compendiumWorkerMain(workerScope) {
       });
     }
 
-    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    onProgress({ divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence });
     await yieldSlice();
     // 불가촉수: 기본 캐시, 큰 입력의 증인 탐색 또는 예산 내 전수 검사
     if (isPos) {
@@ -2648,7 +2797,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    onProgress({ divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence });
     await yieldSlice();
     // 약수 목록은 자릿수·개수가 아니라 예상 작업 메모리로 제한
     let allDivisors = null;
@@ -2968,7 +3117,7 @@ function __compendiumWorkerMain(workerScope) {
       });
     }
 
-    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    onProgress({ divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence });
     await yieldSlice();
     // 비토션트 짝수 (Even Nontotient: 짝수이면서 φ(m) = n 인 해 m 이 전혀 존재하지 않는 수)
     if (isPos && (absN & 1n) === 0n && allDivisors) {
@@ -3009,7 +3158,7 @@ function __compendiumWorkerMain(workerScope) {
       }
     }
 
-    onProgress({ divisorProps, extraAlgebraic, extraDigits });
+    onProgress({ divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence });
     await yieldSlice();
     // 뱀파이어 수 (Vampire Number: 짝수 자리 합성수의 약수 송곳니 탐색)
     const decLen = absN.toString().length;
@@ -3074,10 +3223,10 @@ function __compendiumWorkerMain(workerScope) {
           }
         }
       }
-      extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: sqFormula });
+      if (isPos) extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: sqFormula });
     }
 
-    return { divisorProps, extraAlgebraic, extraDigits };
+    return { divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence };
   }
 
   workerScope.onmessage = async function (e) {
@@ -3097,7 +3246,7 @@ function __compendiumWorkerMain(workerScope) {
       ];
       const publishFast = (result, stage = "fast") => {
         if (jobId !== currentJobId) return;
-        workerScope.postMessage({ jobId, stage, data: { nStr: n.toString(), absStr: absN.toString(), koreanReading: formatKoreanReading(n), isPrimeAbs: result.isPrimeAbs, groups: result.groups } });
+        workerScope.postMessage({ jobId, stage, data: { nStr: n.toString(), absStr: absN.toString(), koreanReading: formatKoreanReading(n), isPrimeAbs: result.isPrimeAbs, groups: result.groups, relationResults: result.relationResults || {} } });
       };
       publishFast({ groups: { fundamental, primeTraits: [], algebraic: [], digits: [] } }, "basic");
       await yieldSlice();
@@ -3114,7 +3263,8 @@ function __compendiumWorkerMain(workerScope) {
           absStr: absN.toString(),
           koreanReading: formatKoreanReading(n),
           isPrimeAbs: fastRes.isPrimeAbs,
-          groups: fastRes.groups
+          groups: fastRes.groups,
+          relationResults: fastRes.relationResults
         }
       });
 
@@ -3165,6 +3315,8 @@ function __compendiumWorkerMain(workerScope) {
           divisorProps: deepProps.divisorProps,
           extraAlgebraic: deepProps.extraAlgebraic,
           extraDigits: deepProps.extraDigits,
+          relationResults: deepProps.relationResults,
+          factorConfidence: deepProps.factorConfidence,
           incompleteReasons: [...incompleteReasons]
         }
       });

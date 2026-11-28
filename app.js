@@ -56,6 +56,11 @@
   let factorAnimTimer = null;
   let factorLadderHidden = false;
   let currentGroupsState = null;
+  let currentRelationResults = {};
+  let latestProjection = null;
+  let showAllProperties = false;
+  let relationConflicts = [];
+  const expandedAncestors = new Set();
   let currentNStr = "1729";
 
   // DOM 참조
@@ -91,8 +96,10 @@
   function updateAnalysisStatus(outcome = analysisOutcome, reasons = analysisReasons) {
     analysisOutcome = outcome;
     analysisReasons = reasons;
-    const count = currentGroupsState ? Object.values(currentGroupsState).reduce((sum, items) => sum + items.length, 0) : 0;
+    const count = latestProjection ? latestProjection.confirmedCount : currentGroupsState ? Object.values(currentGroupsState).reduce((sum, items) => sum + items.length, 0) : 0;
     const labels = { running: "성질 분석 중…", complete: "지원 범위 분석 완료", partial: "분석 종료 · 일부 미판정", stopped: "분석 중단 · 일부 미판정", error: "분석 종료 · 일부 미판정", idle: "입력을 기다리는 중" };
+    if (relationConflicts.length && outcome === "complete") outcome = "partial";
+    reasons = [...new Set([...reasons, ...relationConflicts])];
     elAnalysisStatus.textContent = `${labels[outcome]}${outcome === "idle" ? "" : ` · 현재 ${count}개 발견`}`;
     elStopAnalysis.hidden = !analysisRunning;
     elAnalysisDetails.hidden = reasons.length === 0;
@@ -129,7 +136,7 @@
       return;
     }
     try {
-      worker = new Worker("worker.js?v=limits-1");
+      worker = new Worker("worker.js?v=taxonomy-1");
       const createdWorker = worker;
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
@@ -160,7 +167,7 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js?v=limits-1";
+    script.src = "worker.js?v=taxonomy-1";
     script.onload = function () {
       if (generation !== workerGeneration) return;
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;
@@ -378,6 +385,10 @@
       activeClickedPropName = null;
       currentNStr = n.toString();
       lastFastResult = null;
+      currentRelationResults = {};
+      latestProjection = null;
+      relationConflicts = [];
+      expandedAncestors.clear();
       currentGroupsState = { fundamental: [], primeTraits: [], divisorProps: [], algebraic: [], digits: [] };
       elDisplayNumber.textContent = formatThousands(currentNStr);
       elDisplayReading.hidden = true;
@@ -405,50 +416,46 @@
   }
 
   // --- 성질 목록 렌더링 (각 성질 이름 옆에 도출 근거 수식을 항상 함께 표시) ---
-  function renderPropertyTable(groupsState) {
-    const categories = [
-      { label: "기본 분류", items: groupsState.fundamental },
-      { label: "소수 성질", items: groupsState.primeTraits },
-      { label: "약수·소인수 성질", items: groupsState.divisorProps },
-      { label: "거듭제곱·수열 성질", items: groupsState.algebraic },
-      { label: "자릿수·이진 성질", items: groupsState.digits }
-    ];
-
-    let totalCount = 0;
-    let html = "";
-
-    for (const cat of categories) {
-      if (cat.items && cat.items.length > 0) {
-        totalCount += cat.items.length;
-        const rows = cat.items
-          .map(p => {
-            // 오직 사용자가 직접 클릭한 그 성질 버튼 하나에만 active-term 표시
-            const cls = "prop-entry-btn" +
-              (p.highlight ? " is-notable" : "") +
-              (activeClickedPropName && p.name === activeClickedPropName ? " active-term" : "");
-            const eqHtml = p.formula
-              ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>`
-              : "";
-            return `
-              <div class="prop-formula-item">
-                <button type="button" class="${cls}" data-term="${escapeHtml(p.term)}" data-prop-name="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button>
-                ${eqHtml}
-              </div>
-            `;
-          })
-          .join("");
-
-        html += `
-          <div class="ledger-row">
-            <dt class="ledger-term">${escapeHtml(cat.label)}</dt>
-            <dd class="ledger-val">${rows}</dd>
-          </div>
-        `;
-      }
+  const toggleAllPropertiesBtn = document.getElementById("toggleAllPropertiesBtn");
+  elTableProperties.addEventListener("toggle", event => {
+    const owner = event.target.dataset.owner;
+    if (owner) {
+      if (event.target.open) expandedAncestors.add(owner);
+      else expandedAncestors.delete(owner);
     }
+  }, true);
+  toggleAllPropertiesBtn.addEventListener("click", () => {
+    showAllProperties = !showAllProperties;
+    if (currentGroupsState) renderPropertyTable(currentGroupsState);
+  });
 
-    elTableProperties.innerHTML = html;
-    elPropertyCountNote.textContent = `(총 ${totalCount}가지 성질 해당)`;
+  function renderPropertyTable(groupsState) {
+    const view = window.IntegerRelations.project(groupsState, currentRelationResults, currentNStr);
+    latestProjection = view;
+    relationConflicts = view.conflicts;
+    toggleAllPropertiesBtn.textContent = showAllProperties ? "대표 성질만 보기" : "전체 성질 보기";
+    toggleAllPropertiesBtn.setAttribute("aria-pressed", String(showAllProperties));
+    const items = showAllProperties ? view.all : view.representatives;
+    const categories = new Map();
+    const row = (p, nested = false) => {
+      const cls = "prop-entry-btn" + (p.highlight ? " is-notable" : "") + (activeClickedPropName === p.name ? " active-term" : "");
+      const proof = (p.proofs || []).map(e => `${e.conditional ? "조건을 만족해 함께 성립" : "포함 관계"}: ${e.note}`).join(" · ");
+      return `<div class="prop-formula-item${nested ? " ancestor-item" : ""}" data-property-id="${escapeHtml(p.propertyId)}">
+        <button type="button" class="${cls}" data-term="${escapeHtml(p.term || p.propertyId)}" data-prop-name="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button>
+        ${p.confidence !== "proven" ? '<span class="property-probable">잠정 · 소수성 미증명</span>' : ""}
+        ${p.formula ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>` : ""}
+        ${proof ? `<span class="property-proof">${escapeHtml(proof)}</span>` : ""}
+        ${!nested && !showAllProperties && p.ancestors.length ? `<details class="property-ancestors" data-owner="${escapeHtml(p.propertyId)}"${expandedAncestors.has(p.propertyId) ? " open" : ""}><summary>포함되는 상위 성질 ${p.ancestors.length}개</summary>${p.ancestors.map(a => row(a, true)).join("")}</details>` : ""}
+      </div>`;
+    };
+    for (const p of items) {
+      const category = p.confidence === "proven" ? p.category : "probable";
+      if (!categories.has(category)) categories.set(category, []);
+      categories.get(category).push(p);
+    }
+    elTableProperties.innerHTML = [...categories].map(([category, props]) => `<div class="ledger-row"><dt class="ledger-term">${escapeHtml(category === "probable" ? "잠정 성질" : view.categoryLabels[category] || "기타 성질")}</dt><dd class="ledger-val">${props.map(p => row(p)).join("")}</dd></div>`).join("");
+    const mainCount = view.representatives.filter(p => p.confidence === "proven").length;
+    elPropertyCountNote.textContent = `(대표 ${mainCount}개 · 전체 확정 ${view.confirmedCount}개${view.probableCount ? ` · 잠정 ${view.probableCount}개` : ""})`;
     updateAnalysisStatus();
   }
 
@@ -456,6 +463,8 @@
   function handleWorkerMessage(e) {
     const { jobId, stage, elapsedMs, data, error } = e.data;
     if (jobId !== activeJobId) return;
+    if (stage === "basic") { currentRelationResults = {}; relationConflicts = []; }
+    if (data && data.relationResults) Object.assign(currentRelationResults, data.relationResults);
 
     if (stage === "error") {
       analysisRunning = false;
@@ -481,8 +490,8 @@
 
       const isAbsGe2 = data.absStr !== "0" && data.absStr !== "1";
       currentGroupsState = {
-        fundamental: data.groups.fundamental.slice(),
-        primeTraits: data.groups.primeTraits.slice(),
+        fundamental: data.groups.fundamental.map(p => ({ ...p, confidence: (p.id === "prime" || p.id === "neg_prime") && BigInt(data.absStr) >= (1n << 64n) ? "probable" : "proven" })),
+        primeTraits: data.groups.primeTraits.map(p => ({ ...p, confidence: BigInt(data.absStr) >= (1n << 64n) && data.isPrimeAbs ? "probable" : "proven" })),
         divisorProps: [],
         algebraic: data.groups.algebraic.slice(),
         digits: data.groups.digits.slice()
@@ -528,18 +537,18 @@
             }
           }
         }
-        currentGroupsState.divisorProps = data.divisorProps || [];
+        currentGroupsState.divisorProps = (data.divisorProps || []).map(p => ({ ...p, confidence: data.factorConfidence || "proven" }));
         if (data.extraAlgebraic && data.extraAlgebraic.length > 0) {
           for (const extra of data.extraAlgebraic) {
             if (!currentGroupsState.algebraic.some(x => x.name === extra.name)) {
-              currentGroupsState.algebraic.unshift(extra);
+              currentGroupsState.algebraic.unshift({ ...extra, confidence: data.factorConfidence || "proven" });
             }
           }
         }
         if (data.extraDigits && data.extraDigits.length > 0) {
           for (const extraD of data.extraDigits) {
             if (!currentGroupsState.digits.some(x => x.name === extraD.name)) {
-              currentGroupsState.digits.unshift(extraD);
+              currentGroupsState.digits.unshift({ ...extraD, confidence: data.factorConfidence || "proven" });
             }
           }
         }
