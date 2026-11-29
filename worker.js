@@ -38,11 +38,42 @@ function __compendiumWorkerMain(workerScope) {
     if (map.size > maxSize) map.delete(map.keys().next().value);
     return value;
   }
+  // 루카스–레머 (메르센 수 2^q - 1) & 페핀 (페르마 수 2^(2^k) + 1) 확정 소수 증명
+  const provenPrimeMemo = new Map();
+  function isProvenPrimeBySpecialTest(p) {
+    if (p < (1n << 64n)) return true;
+    const key = p.toString();
+    if (provenPrimeMemo.has(key)) return provenPrimeMemo.get(key);
+    let ok = false;
+    // 1) Lucas-Lehmer test for Mersenne number p = 2^q - 1 (q prime, q <= 20000)
+    if (p > 3n && ((p + 1n) & p) === 0n) {
+      const q = (p + 1n).toString(2).length - 1;
+      if (q >= 3 && q <= 20000 && isProbablePrime(BigInt(q))) {
+        let s = 4n;
+        for (let i = 0; i < q - 2; i++) {
+          s = (s * s - 2n) % p;
+          if (s < 0n) s += p;
+        }
+        ok = (s === 0n);
+      }
+    }
+    // 2) Pépin's test for Fermat number F_k = 2^(2^k) + 1 (2^k <= 16384)
+    if (!ok && p > 3n && ((p - 1n) & (p - 2n)) === 0n) {
+      const e = (p - 1n).toString(2).length - 1;
+      if (e >= 2 && e <= 16384 && (e & (e - 1)) === 0) {
+        ok = modPow(3n, (p - 1n) >> 1n, p) === p - 1n;
+      }
+    }
+    return remember(provenPrimeMemo, key, ok, 64);
+  }
+
   function noteIncomplete(reason) { incompleteReasons.add(reason); }
   function collectCoverageNotes(n) {
-    const a = absBig(n), len = a.toString().length;
+    const a = absBig(n);
     if (n <= 0n) return;
-    if (a >= 2n ** 64n) noteIncomplete("큰 수의 소수성은 확률적 검사이며 확정 증명은 아닙니다.");
+    if (a >= 2n ** 64n && !isProvenPrimeBySpecialTest(a)) {
+      noteIncomplete("큰 수의 소수성은 확률적 검사이며 확정 증명은 아닙니다.");
+    }
   }
 
   // MessageChannel yields to messages without the background-tab timer delay.
@@ -1116,7 +1147,7 @@ function __compendiumWorkerMain(workerScope) {
     const counts = Array(10).fill(0);
     for (const ch of digits) counts[Number(ch)]++;
     put("autobiographical", digits.length <= 10 && counts.every((count, i) => count === (i < digits.length ? Number(digits[i]) : 0)), `digits(n) = [${digits.length <= 10 ? digits.split("").join(", ") : "10자리 초과"}], 빈도 = [${counts.join(", ")}]`);
-    const primeConfidence = n < (1n << 64n) ? "proven" : "probable";
+    const primeConfidence = isProvenPrimeBySpecialTest(n) ? "proven" : "probable";
     if (n >= 2n) {
       put("prime", prime, prime ? `소수성 검사 통과: ${fmtBig(n)}` : "소수성 검사에서 합성수 확인", prime ? primeConfidence : "proven");
       put("composite", !prime, prime ? "소수성 검사 통과" : "소수성 검사에서 합성수 확인", prime ? primeConfidence : "proven");
@@ -1191,7 +1222,7 @@ function __compendiumWorkerMain(workerScope) {
   function collectTaxonomyFactors(n, factors) {
     const results = {};
     if (n <= 0n) return results;
-    const proven = factors.every(f => f.p < (1n << 64n));
+    const proven = factors.every(f => isProvenPrimeBySpecialTest(f.p));
     const confidence = proven ? "proven" : "probable";
     const put = (id, value, formula, facts = {}) => { results[id] = relationResult(value, formula, confidence, facts); };
     const omega = factors.reduce((s, f) => s + f.exp, 0);
