@@ -1768,7 +1768,12 @@ function __compendiumWorkerMain(workerScope) {
       }
       const ones = BigInt(binStr.split("1").length - 1);
       if (isProbablePrime(ones)) {
-        groups.digits.push({ name: "유해수", term: "pernicious", formula: `popcount(${nDisp}) = ${ones} ∈ ℙ` });
+        groups.digits.push({
+          name: "유해수",
+          term: "pernicious",
+          formula: `s_2(${nDisp}) = ${ones} ∈ ℙ`,
+          displayExplanation: "s₂(n)은 n을 이진법으로 나타냈을 때 1의 개수(2진 자릿수 합)입니다."
+        });
       }
     }
 
@@ -2616,12 +2621,13 @@ function __compendiumWorkerMain(workerScope) {
     }
     if (isPos && digitSum > 0n && n % digitSum === 0n) {
       const qHarshad = n / digitSum;
-      const sumLhs = len <= 12 ? absStr.split("").join(" + ") : `S_10(${nDisp})`;
+      const sumPart = len <= 12 ? `s_10(${nDisp}) = ${absStr.split("").join(" + ")} = ${fmtBig(digitSum)}` : `s_10(${nDisp}) = ${fmtBig(digitSum)}`;
       groups.digits.push({
         name: "하샤드 수",
         term: "harshad",
         highlight: len >= 2,
-        formula: `${sumLhs} = ${fmtBig(digitSum)},  ${nDisp} ÷ ${fmtBig(digitSum)} = ${fmtBig(qHarshad, 18)}`
+        formula: `${sumPart},  ${nDisp} ÷ ${fmtBig(digitSum)} = ${fmtBig(qHarshad, 18)}`,
+        displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
       });
 
       // 모란 수 (Moran Number: n / digitSum 이 소수)
@@ -2630,7 +2636,8 @@ function __compendiumWorkerMain(workerScope) {
           name: "모란 수",
           term: "zuckerman_moran",
           highlight: true,
-          formula: `${nDisp} ÷ ${fmtBig(digitSum)} = ${fmtBig(qHarshad, 18)} ∈ ℙ`
+          formula: `${nDisp} ÷ s_10(${nDisp}) = ${nDisp} ÷ ${fmtBig(digitSum)} = ${fmtBig(qHarshad, 18)} ∈ ℙ`,
+          displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
         });
       }
     }
@@ -2857,7 +2864,8 @@ function __compendiumWorkerMain(workerScope) {
       groups.digits.push({
         name: isEvil ? "사악한 수" : "가증스러운 수",
         term: "evil_odious",
-        formula: `${binPart}popcount = ${popcount} ≡ ${isEvil ? 0 : 1} (mod 2)`
+        formula: `${binPart}s_2(${nDisp}) = ${popcount} ≡ ${isEvil ? 0 : 1} (mod 2)`,
+        displayExplanation: "s₂(n)은 n을 이진법으로 나타냈을 때 1의 개수(2진 자릿수 합)입니다."
       });
     }
 
@@ -3411,12 +3419,14 @@ function __compendiumWorkerMain(workerScope) {
             for (let i = 0; i < exp; i++) rhsParts.push(pTerm);
           }
         }
-        const rhs = rhsParts.length > 0 ? rhsParts.join(" + ") : `∑ e_i S_10(p_i)`;
+        const rhs = rhsParts.length > 0 ? rhsParts.join(" + ") : `∑ e_i s_10(p_i)`;
+        const smithLhs = len <= 12 ? `s_10(${nDisp}) = ${absStr.split("").join(" + ")}` : `s_10(${nDisp})`;
         divisorProps.push({
           name: "스미스 수",
           term: "smith",
           highlight: true,
-          formula: `${lhs} = ${fmtBig(selfSum)} = ${rhs}`
+          formula: `${smithLhs} = ${fmtBig(selfSum)} = ${rhs}`,
+          displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
         });
       }
     }
