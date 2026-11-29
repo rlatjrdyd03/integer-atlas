@@ -1495,6 +1495,50 @@ function __compendiumWorkerMain(workerScope) {
         }
       }
 
+      // 아이젠슈타인 소수 (정수): p ≡ 2 (mod 3)
+      if (n % 3n === 2n) {
+        groups.primeTraits.push({
+          name: "아이젠슈타인 소수",
+          term: "eisenstein_prime",
+          formula: `${nDisp} ≡ 2 (mod 3)`
+        });
+      }
+
+      // 가법 소수: p ∈ ℙ 이고 s_10(p) ∈ ℙ
+      if (digitSum >= 2n && isProbablePrime(digitSum)) {
+        groups.primeTraits.push({
+          name: "가법 소수",
+          term: "additive_prime",
+          highlight: len >= 2,
+          formula: `s_10(${nDisp}) = ${fmtBig(digitSum)} ∈ ℙ`,
+          displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
+        });
+      }
+
+      // 타비트 소수: 3·2^k − 1 ∈ ℙ
+      if ((n + 1n) % 3n === 0n) {
+        const q = (n + 1n) / 3n;
+        if (q >= 1n && (q & (q - 1n)) === 0n) {
+          const k = q.toString(2).length - 1;
+          groups.primeTraits.push({
+            name: "타비트 소수",
+            term: "thabit_number",
+            highlight: true,
+            formula: `3 × 2^${k} − 1 = ${nDisp} ∈ ℙ`
+          });
+        }
+      }
+
+      // 레퓨닛 소수: R_k = (10^k − 1)/9 ∈ ℙ
+      if (len >= 2 && /^1+$/.test(absStr)) {
+        groups.primeTraits.push({
+          name: "레퓨닛 소수",
+          term: "repdigit_repunit",
+          highlight: true,
+          formula: `R_${len} = (10^${len} − 1) ÷ 9 = ${nDisp} ∈ ℙ`
+        });
+      }
+
       if (true) {
         const np2 = n + 2n;
         if (isProbablePrime(np2)) {
@@ -1970,6 +2014,162 @@ function __compendiumWorkerMain(workerScope) {
             term: "spatial_figurate",
             formula: `${kStr} × (3×${kStr} − 2) = ${nDisp}`
           });
+        }
+      }
+
+      // 구각수: k(7k - 5)/2 = n <=> 56n + 25 = m^2 & (m + 5) % 14 === 0
+      const nonaVal = 56n * n + 25n;
+      if (isPerfectSquare(nonaVal)) {
+        const m = isqrt(nonaVal);
+        if ((m + 5n) % 14n === 0n) {
+          const k = (m + 5n) / 14n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "구각수",
+            term: "spatial_figurate",
+            formula: `${kStr} × (7×${kStr} − 5) ÷ 2 = ${nDisp}`
+          });
+        }
+      }
+
+      // 십각수: 4k^2 - 3k = n <=> 16n + 9 = m^2 & (m + 3) % 8 === 0
+      const decaVal = 16n * n + 9n;
+      if (isPerfectSquare(decaVal)) {
+        const m = isqrt(decaVal);
+        if ((m + 3n) % 8n === 0n) {
+          const k = (m + 3n) / 8n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "십각수",
+            term: "spatial_figurate",
+            formula: `4 × ${kStr}^2 − 3 × ${kStr} = ${nDisp}`
+          });
+        }
+      }
+
+      // 제곱삼각수: 완전제곱수이면서 삼각수
+      if (isPerfectSquare(n) && isPerfectSquare(8n * n + 1n)) {
+        const sq = isqrt(n);
+        const triK = (isqrt(8n * n + 1n) - 1n) / 2n;
+        groups.algebraic.push({
+          name: "제곱삼각수",
+          term: "polygonal",
+          highlight: n > 1n,
+          formula: `${fmtBig(sq, 12)}^2 = T_${fmtBig(triK, 12)} = ${nDisp}`
+        });
+      }
+
+      // 이진 탐색 헬퍼 (단조 증가 다항식 f(k) = n)
+      const findPolyK = (fn) => {
+        let lo = 1n, hi = 1n;
+        while (fn(hi) < n) hi <<= 1n;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1n;
+          const v = fn(mid);
+          if (v === n) return mid;
+          if (v < n) lo = mid + 1n;
+          else hi = mid - 1n;
+        }
+        return null;
+      };
+
+      // 오각뿔수: k^2(k + 1)/2
+      const ppK = findPolyK(k => (k * k * (k + 1n)) / 2n);
+      if (ppK !== null) {
+        const kStr = fmtBig(ppK, 12);
+        groups.algebraic.push({
+          name: "오각뿔수",
+          term: "spatial_figurate",
+          formula: `${kStr}^2 × (${kStr} + 1) ÷ 2 = ${nDisp}`
+        });
+      }
+
+      // 육각뿔수: k(k + 1)(4k - 1)/6
+      const hpK = findPolyK(k => (k * (k + 1n) * (4n * k - 1n)) / 6n);
+      if (hpK !== null) {
+        const kStr = fmtBig(hpK, 12);
+        groups.algebraic.push({
+          name: "육각뿔수",
+          term: "spatial_figurate",
+          formula: `${kStr} × (${kStr} + 1) × (4×${kStr} − 1) ÷ 6 = ${nDisp}`
+        });
+      }
+
+      // 십이면체수: k(3k - 1)(3k - 2)/2
+      const dodecK = findPolyK(k => (k * (3n * k - 1n) * (3n * k - 2n)) / 2n);
+      if (dodecK !== null) {
+        const kStr = fmtBig(dodecK, 12);
+        groups.algebraic.push({
+          name: "십이면체수",
+          term: "platonic_figurate",
+          highlight: n > 1n,
+          formula: `${kStr} × (3×${kStr} − 1) × (3×${kStr} − 2) ÷ 2 = ${nDisp}`
+        });
+      }
+
+      // 이십면체수: k(5k^2 - 5k + 2)/2
+      const icosK = findPolyK(k => (k * (5n * k * k - 5n * k + 2n)) / 2n);
+      if (icosK !== null) {
+        const kStr = fmtBig(icosK, 12);
+        groups.algebraic.push({
+          name: "이십면체수",
+          term: "platonic_figurate",
+          highlight: n > 1n,
+          formula: `${kStr} × (5×${kStr}^2 − 5×${kStr} + 2) ÷ 2 = ${nDisp}`
+        });
+      }
+
+      // 타비트 수: 3·2^k − 1
+      if ((n + 1n) % 3n === 0n) {
+        const q = (n + 1n) / 3n;
+        if (q >= 1n && (q & (q - 1n)) === 0n) {
+          const k = q.toString(2).length - 1;
+          groups.algebraic.push({
+            name: "타비트 수",
+            term: "thabit_number",
+            formula: `3 × 2^${k} − 1 = ${nDisp}`
+          });
+        }
+      }
+
+      // 페린 수: P(0)=3, P(1)=0, P(2)=2, P(k)=P(k-2)+P(k-3)
+      {
+        let p0 = 3n, p1 = 0n, p2 = 2n;
+        if (n === 3n) {
+          groups.algebraic.push({ name: "페린 수", term: "perrin_euler", formula: `P_0 = 3` });
+        } else if (n === 2n) {
+          groups.algebraic.push({ name: "페린 수", term: "perrin_euler", formula: `P_2 = 2` });
+        } else {
+          for (let idx = 3; allowWork("페린 수 탐색"); idx++) {
+            const p3 = p0 + p1;
+            if (p3 === n) {
+              groups.algebraic.push({ name: "페린 수", term: "perrin_euler", formula: `P_${idx} = P_${idx - 2} + P_${idx - 3} = ${nDisp}` });
+              break;
+            }
+            if (p3 > n) break;
+            p0 = p1; p1 = p2; p2 = p3;
+          }
+        }
+      }
+
+      // 오일러 지그재그 수 (A000111: 1, 1, 1, 2, 5, 16, 61, 272, 1385...)
+      {
+        if (n === 1n) {
+          groups.algebraic.push({ name: "오일러 지그재그 수", term: "perrin_euler", formula: `E_0 = E_1 = E_2 = 1` });
+        } else {
+          let row = [1n];
+          for (let k = 1; allowWork("오일러 지그재그 수 탐색"); k++) {
+            const next = new Array(k + 1);
+            next[0] = 0n;
+            for (let j = 1; j <= k; j++) next[j] = next[j - 1] + row[k - j];
+            const val = next[k];
+            if (val === n) {
+              groups.algebraic.push({ name: "오일러 지그재그 수", term: "perrin_euler", highlight: true, formula: `A_${k} = ${nDisp}` });
+              break;
+            }
+            if (val > n) break;
+            row = next;
+          }
         }
       }
 
@@ -2640,6 +2840,66 @@ function __compendiumWorkerMain(workerScope) {
           displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
         });
       }
+
+      // 다중 하샤드 수 (Multiple Harshad Number: n / s_10(n)도 다시 하샤드 수)
+      if (qHarshad >= 2n) {
+        const qStr = qHarshad.toString(10);
+        let qDSum = 0n;
+        for (let i = 0; i < qStr.length; i++) qDSum += BigInt(qStr.charCodeAt(i) - 48);
+        if (qDSum > 0n && qHarshad % qDSum === 0n) {
+          groups.digits.push({
+            name: "다중 하샤드 수",
+            term: "harshad",
+            formula: `${nDisp} ÷ ${fmtBig(digitSum)} = ${fmtBig(qHarshad, 14)},  ${fmtBig(qHarshad, 14)} ÷ ${fmtBig(qDSum)} = ${fmtBig(qHarshad / qDSum, 14)}`,
+            displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
+          });
+        }
+      }
+    }
+
+    // 모저–드 브루인 수 (4진 표기에 0, 1만 사용 = 서로 다른 4^k의 합)
+    if (isPos) {
+      const b4 = n.toString(4);
+      if (/^[01]+$/.test(b4)) {
+        const terms = [];
+        for (let i = 0; i < b4.length; i++) {
+          if (b4[i] === "1") terms.push(`4^${b4.length - 1 - i}`);
+        }
+        const expr = terms.length <= 8 ? terms.join(" + ") : `${b4.slice(0, 14)}…₄`;
+        groups.digits.push({
+          name: "모저–드 브루인 수",
+          term: "moser_cantor",
+          formula: `${nDisp} = ${expr}`
+        });
+      }
+
+      // 칸토어 정수 (3진 표기에 1이 없음)
+      const b3 = n.toString(3);
+      if (!b3.includes("1")) {
+        groups.digits.push({
+          name: "칸토어 정수",
+          term: "moser_cantor",
+          formula: `${nDisp} = ${b3.length <= 24 ? b3 : b3.slice(0, 16) + "…"}₃  (자릿수 ∈ {0, 2})`
+        });
+      }
+
+      // 8진 회문수 & 16진 회문수
+      const octStr = n.toString(8);
+      if (octStr.length >= 2 && octStr === octStr.split("").reverse().join("")) {
+        groups.digits.push({
+          name: "8진 회문수",
+          term: "palindrome",
+          formula: `${nDisp} = ${octStr.length <= 24 ? octStr : octStr.slice(0, 16) + "…"}₈`
+        });
+      }
+      const hexStr = n.toString(16).toUpperCase();
+      if (hexStr.length >= 2 && hexStr === hexStr.split("").reverse().join("")) {
+        groups.digits.push({
+          name: "16진 회문수",
+          term: "palindrome",
+          formula: `${nDisp} = ${hexStr.length <= 24 ? hexStr : hexStr.slice(0, 16) + "…"}₁₆`
+        });
+      }
     }
 
     // 주케르만 수 (Zuckerman Number: 자릿수의 곱으로 나누어떨어지는 자연수)
@@ -3214,6 +3474,62 @@ function __compendiumWorkerMain(workerScope) {
             term: "hemiperfect",
             highlight: true,
             formula: `σ(${nDisp}) / ${nDisp} = ${k}/2  (σ(${nDisp}) = ${fmtBig(divSum, 18)})`
+          });
+        }
+      }
+
+      // 3-평활수 & 7-평활수
+      const maxPF = sortedFactors.length > 0 ? sortedFactors[sortedFactors.length - 1].p : 1n;
+      if (maxPF <= 3n) {
+        divisorProps.push({
+          name: "3-평활수",
+          term: "smooth_number",
+          formula: `max(p | ${nDisp}) = ${maxPF} ≤ 3`
+        });
+      } else if (maxPF <= 7n) {
+        divisorProps.push({
+          name: "7-평활수",
+          term: "smooth_number",
+          formula: `max(p | ${nDisp}) = ${maxPF} ≤ 7`
+        });
+      }
+
+      // 3-준소수 (Ω(n) = 3)
+      const totalOmega = sortedFactors.reduce((acc, x) => acc + x.exp, 0);
+      if (totalOmega === 3) {
+        const expanded = [];
+        for (const { p, exp } of sortedFactors) {
+          for (let i = 0; i < exp; i++) expanded.push(fmtBig(p, 12));
+        }
+        divisorProps.push({
+          name: "3-준소수",
+          term: "almost_prime",
+          formula: `${nDisp} = ${expanded.join(" × ")}  (Ω = 3)`
+        });
+      }
+
+      // 풀레 수 (밑 2 페르마 유사소수) & 강유사소수 (밑 2)
+      if (!isPrimeAbs && absN > 1n && (absN & 1n) === 1n && modPow(2n, absN - 1n, absN) === 1n) {
+        divisorProps.push({
+          name: "풀레 수",
+          term: "pseudoprime_base2",
+          highlight: true,
+          formula: `2^(${nDisp} − 1) ≡ 1 (mod ${nDisp}),  ${nDisp} ∉ ℙ`
+        });
+        let d = absN - 1n, sPow = 0;
+        while ((d & 1n) === 0n) { d >>= 1n; sPow++; }
+        let x = modPow(2n, d, absN);
+        let isStrong2 = x === 1n || x === absN - 1n;
+        for (let r = 1; !isStrong2 && r < sPow; r++) {
+          x = (x * x) % absN;
+          if (x === absN - 1n) isStrong2 = true;
+        }
+        if (isStrong2) {
+          divisorProps.push({
+            name: "강유사소수 (밑 2)",
+            term: "pseudoprime_base2",
+            highlight: true,
+            formula: `2^d ≡ ±1 또는 2^(2^r·d) ≡ −1 (mod ${nDisp}),  ${nDisp} ∉ ℙ`
           });
         }
       }
