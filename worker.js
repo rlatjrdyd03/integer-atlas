@@ -1423,6 +1423,78 @@ function __compendiumWorkerMain(workerScope) {
         });
       }
 
+      // 페르마 소수: F_k = 2^(2^k) + 1 ∈ ℙ
+      if (n >= 3n) {
+        const nm1 = n - 1n;
+        if ((nm1 & (nm1 - 1n)) === 0n) {
+          const e = nm1.toString(2).length - 1;
+          if (e >= 1 && (e & (e - 1)) === 0) {
+            const k = Math.round(Math.log2(e));
+            groups.primeTraits.push({
+              name: "페르마 소수",
+              term: "mersenne_fermat",
+              highlight: true,
+              formula: `F_${k} = 2^(2^${k}) + 1 = ${nDisp} ∈ ℙ`
+            });
+          }
+        }
+      }
+
+      // 쿠반 소수 (1종: 3y^2 + 3y + 1 = (y+1)^3 − y^3, 2종: 3y^2 + 6y + 4 = ((y+2)^3 − y^3)/2)
+      if (n >= 7n) {
+        const d1 = 12n * n - 3n;
+        if (isPerfectSquare(d1)) {
+          const r = isqrt(d1);
+          if (r >= 9n && (r - 3n) % 6n === 0n) {
+            const y = (r - 3n) / 6n;
+            groups.primeTraits.push({
+              name: "쿠반 소수",
+              term: "cuban_carol_kynea",
+              highlight: true,
+              formula: `${fmtBig(y + 1n, 12)}^3 − ${fmtBig(y, 12)}^3 = ${nDisp} ∈ ℙ`
+            });
+          }
+        }
+        const d2 = 12n * n - 12n;
+        if (d2 > 0n && isPerfectSquare(d2)) {
+          const r = isqrt(d2);
+          if (r >= 12n && (r - 6n) % 6n === 0n) {
+            const y = (r - 6n) / 6n;
+            groups.primeTraits.push({
+              name: "쿠반 소수",
+              term: "cuban_carol_kynea",
+              highlight: true,
+              formula: `(${fmtBig(y + 2n, 12)}^3 − ${fmtBig(y, 12)}^3) ÷ 2 = ${nDisp} ∈ ℙ`
+            });
+          }
+        }
+      }
+
+      // 캐롤 소수: (2^k − 1)^2 − 2 ∈ ℙ (k >= 2) & 키네아 소수: (2^k + 1)^2 − 2 ∈ ℙ (k >= 1)
+      if (n >= 7n && isPerfectSquare(n + 2n)) {
+        const m = isqrt(n + 2n);
+        const mp1 = m + 1n;
+        if (mp1 >= 4n && (mp1 & (mp1 - 1n)) === 0n) {
+          const k = mp1.toString(2).length - 1;
+          groups.primeTraits.push({
+            name: "캐롤 소수",
+            term: "cuban_carol_kynea",
+            highlight: true,
+            formula: `(2^${k} − 1)^2 − 2 = ${nDisp} ∈ ℙ`
+          });
+        }
+        const mm1 = m - 1n;
+        if (mm1 >= 2n && (mm1 & (mm1 - 1n)) === 0n) {
+          const k = mm1.toString(2).length - 1;
+          groups.primeTraits.push({
+            name: "키네아 소수",
+            term: "cuban_carol_kynea",
+            highlight: true,
+            formula: `(2^${k} + 1)^2 − 2 = ${nDisp} ∈ ℙ`
+          });
+        }
+      }
+
       if (true) {
         const np2 = n + 2n;
         if (isProbablePrime(np2)) {
@@ -1804,6 +1876,52 @@ function __compendiumWorkerMain(workerScope) {
           });
         }
       }
+      // 중심삼각수: (3k^2 - 3k + 2)/2 = n <=> 24n - 15 = m^2 & (m + 3) % 6 === 0
+      const ctVal = 24n * n - 15n;
+      if (ctVal > 0n && isPerfectSquare(ctVal)) {
+        const m = isqrt(ctVal);
+        if ((m + 3n) % 6n === 0n) {
+          const k = (m + 3n) / 6n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "중심삼각수",
+            term: "polygonal",
+            formula: `(3 × ${kStr}^2 − 3 × ${kStr} + 2) ÷ 2 = ${nDisp}`
+          });
+        }
+      }
+
+      // 중심사각수: k^2 + (k - 1)^2 = n <=> 2n - 1 = m^2 (m odd)
+      const csVal = 2n * n - 1n;
+      if (csVal > 0n && isPerfectSquare(csVal)) {
+        const m = isqrt(csVal);
+        if ((m & 1n) === 1n) {
+          const k = (m + 1n) / 2n;
+          const kStr = fmtBig(k, 12);
+          const km1Str = fmtBig(k - 1n, 12);
+          groups.algebraic.push({
+            name: "중심사각수",
+            term: "polygonal",
+            formula: `${kStr}^2 + ${km1Str}^2 = ${nDisp}`
+          });
+        }
+      }
+
+      // 중심오각수: (5k^2 - 5k + 2)/2 = n <=> 40n - 15 = m^2 & (m + 5) % 10 === 0
+      const cpVal = 40n * n - 15n;
+      if (cpVal > 0n && isPerfectSquare(cpVal)) {
+        const m = isqrt(cpVal);
+        if ((m + 5n) % 10n === 0n) {
+          const k = (m + 5n) / 10n;
+          const kStr = fmtBig(k, 12);
+          groups.algebraic.push({
+            name: "중심오각수",
+            term: "polygonal",
+            formula: `(5 × ${kStr}^2 − 5 × ${kStr} + 2) ÷ 2 = ${nDisp}`
+          });
+        }
+      }
+
       if ((4n * n - 1n) % 3n === 0n) {
         const chVal = (4n * n - 1n) / 3n;
         if (isPerfectSquare(chVal)) {
@@ -2625,6 +2743,26 @@ function __compendiumWorkerMain(workerScope) {
         });
       }
     }
+    // 스파이 수 (Spy Number: 자릿수의 합 = 자릿수의 곱)
+    if (isPos) {
+      let dSum = 0n;
+      let dProd = 1n;
+      for (let i = 0; i < len; i++) {
+        const d = BigInt(absStr.charCodeAt(i) - 48);
+        dSum += d;
+        dProd *= d;
+      }
+      if (dSum === dProd) {
+        const sumExpr = len <= 10 ? absStr.split("").join(" + ") : `∑ d_i`;
+        const prodExpr = len <= 10 ? absStr.split("").join(" × ") : `∏ d_i`;
+        groups.digits.push({
+          name: "스파이 수",
+          term: "spy_number",
+          highlight: len >= 2,
+          formula: `${sumExpr} = ${prodExpr} = ${fmtBig(dSum, 12)}`
+        });
+      }
+    }
     if (!isNeg && modPow(n, 2n, 10n ** BigInt(len)) === n) {
       const eq = len <= 10
         ? `${nDisp}^2 = ${fmtBig(n * n, 22)} ≡ ${nDisp} (mod 10^${len})`
@@ -3058,6 +3196,18 @@ function __compendiumWorkerMain(workerScope) {
           term: "abundance",
           formula: `s(${nDisp}) = ${midExpr} < ${nDisp}`
         });
+      }
+
+      if (divSum % absN !== 0n && (2n * divSum) % absN === 0n) {
+        const k = (2n * divSum) / absN;
+        if ((k & 1n) === 1n) {
+          divisorProps.push({
+            name: "헤미완전수",
+            term: "hemiperfect",
+            highlight: true,
+            formula: `σ(${nDisp}) / ${nDisp} = ${k}/2  (σ(${nDisp}) = ${fmtBig(divSum, 18)})`
+          });
+        }
       }
 
       let isAmicable = false;

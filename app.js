@@ -121,7 +121,7 @@
       return;
     }
     try {
-      worker = new Worker("worker.js?v=divisor-explanations-1");
+      worker = new Worker("worker.js?v=20261129-2");
       const createdWorker = worker;
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
@@ -152,7 +152,7 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js?v=divisor-explanations-1";
+    script.src = "worker.js?v=20261129-2";
     script.onload = function () {
       if (generation !== workerGeneration) return;
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;
@@ -436,10 +436,9 @@
       const paths = shortestPath ? `<span class="property-inclusion-path">${shortestPath.map(step => escapeHtml(step.name)).join(' → ')}</span>` : "";
       return `<div class="prop-formula-item${nested ? " ancestor-item" : ""}" data-property-id="${escapeHtml(p.propertyId)}">
         ${paths}
-        <button type="button" class="${cls}" data-term="${escapeHtml(p.term || p.propertyId)}" data-prop-name="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button>
+        <button type="button" class="${cls}" data-term="${escapeHtml(p.term || p.propertyId)}" data-prop-name="${escapeHtml(p.name)}"${p.explanation ? ` data-explanation="${escapeHtml(p.explanation)}"` : ""}>${escapeHtml(p.name)}</button>
         ${p.confidence !== "proven" ? '<span class="property-probable">잠정 · 소수성 미증명</span>' : ""}
         ${p.formula ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>` : ""}
-        ${p.explanation ? `<span class="property-proof">${escapeHtml(p.explanation)}</span>` : ""}
         ${proof ? `<span class="property-proof">${escapeHtml(proof)}</span>` : ""}
         ${!nested && p.ancestors.length ? `<button type="button" class="text-action-btn ancestor-open-btn" data-ancestor-owner="${escapeHtml(p.propertyId)}" aria-haspopup="dialog" aria-controls="ancestorDialog">${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</button>` : ""}
       </div>`;
@@ -762,7 +761,7 @@
     }
   }
 
-  function showGlossaryTerm(key, triggeredByUserClick = false, clickedPropName = null) {
+  function showGlossaryTerm(key, triggeredByUserClick = false, clickedPropName = null, extraExplanation = null) {
     const entry = window.I18n.glossary(key);
     if (!entry) return;
     const mobile = window.matchMedia("(max-width: 940px)").matches;
@@ -775,14 +774,21 @@
       activeClickedPropName = clickedPropName;
     }
 
+    const translatedExtra = extraExplanation && window.I18n && typeof window.I18n.text === "function"
+      ? window.I18n.text(extraExplanation)
+      : extraExplanation;
+    const noteText = translatedExtra
+      ? (entry.note ? `${translatedExtra} ${entry.note}` : translatedExtra)
+      : entry.note;
+
     document.getElementById("glossaryTitle").textContent = entry.title;
     document.getElementById("glossarySymbol").textContent = entry.symbol;
     document.getElementById("glossaryDef").textContent = entry.def;
-    document.getElementById("glossaryNote").textContent = entry.note;
+    document.getElementById("glossaryNote").textContent = noteText;
     document.getElementById("mobileGlossaryTitle").textContent = entry.title;
     document.getElementById("mobileGlossarySymbol").textContent = entry.symbol;
     document.getElementById("mobileGlossaryDef").textContent = entry.def;
-    document.getElementById("mobileGlossaryNote").textContent = entry.note;
+    document.getElementById("mobileGlossaryNote").textContent = noteText;
 
     // 우측 색인 칩은 key 기준으로, 본문 성질 버튼은 클릭된 개별 성질 이름 기준으로 정확히 하나만 강조
     document.querySelectorAll(".index-chip").forEach(chip => {
@@ -889,7 +895,8 @@
     if (termTrigger) {
       const fromIndex = Boolean(termTrigger.closest(".marginalia-index"));
       const propName = termTrigger.getAttribute("data-prop-name") || null;
-      showGlossaryTerm(termTrigger.getAttribute("data-term"), !fromIndex, propName);
+      const extraExplanation = termTrigger.getAttribute("data-explanation") || null;
+      showGlossaryTerm(termTrigger.getAttribute("data-term"), !fromIndex, propName, extraExplanation);
     }
   });
 
