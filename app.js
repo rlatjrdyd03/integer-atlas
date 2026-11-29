@@ -121,7 +121,7 @@
       return;
     }
     try {
-      worker = new Worker("worker.js?v=20261129-5");
+      worker = new Worker("worker.js?v=20261129-6");
       const createdWorker = worker;
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
@@ -152,7 +152,7 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js?v=20261129-5";
+    script.src = "worker.js?v=20261129-6";
     script.onload = function () {
       if (generation !== workerGeneration) return;
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;
@@ -206,7 +206,7 @@
     if (factMatch) {
       const sign = factMatch[1] === "-" ? -1n : 1n;
       const k = parseInt(factMatch[2], 10);
-      if (k > 800) return { ok: false, message: "계승(k!) 표기는 800! 이하까지만 지원합니다." };
+      if (k > 1750) return { ok: false, message: "계승(k!) 표기는 1750! 이하까지만 지원합니다." };
       let res = 1n;
       for (let i = 2n; i <= BigInt(k); i++) res *= i;
       return { ok: true, value: sign * res };
