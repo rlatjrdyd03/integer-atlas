@@ -609,6 +609,74 @@ function __compendiumWorkerMain(workerScope) {
     return { chosen: null, exhausted: true };
   }
 
+  // --- 경량 ECM Stage 1 (Montgomery 곡선, 큰 합성수 fallback 전용) ---
+  async function ecmStage1Fallback(n, jobId) {
+    const mod = (a) => { const r = a % n; return r < 0n ? r + n : r; };
+    const xDBL = (P, a24) => {
+      const [X, Z] = P;
+      const u = mod(X + Z), v = mod(X - Z);
+      const u2 = mod(u * u), v2 = mod(v * v);
+      const diff = mod(u2 - v2);
+      return [mod(u2 * v2), mod(diff * mod(v2 + mod(a24 * diff)))];
+    };
+    const xADD = (P, Q, D) => {
+      const [XP, ZP] = P, [XQ, ZQ] = Q, [XD, ZD] = D;
+      const u = mod(mod(XP - ZP) * mod(XQ + ZQ));
+      const v = mod(mod(XP + ZP) * mod(XQ - ZQ));
+      const add = mod(u + v), sub = mod(u - v);
+      return [mod(ZD * mod(add * add)), mod(XD * mod(sub * sub))];
+    };
+    const ladder = (k, P, a24) => {
+      let R0 = P, R1 = xDBL(P, a24);
+      const bits = k.toString(2);
+      for (let i = 1; i < bits.length; i++) {
+        if (bits[i] === "0") {
+          R1 = xADD(R0, R1, P);
+          R0 = xDBL(R0, a24);
+        } else {
+          R0 = xADD(R0, R1, P);
+          R1 = xDBL(R1, a24);
+        }
+      }
+      return R0;
+    };
+    const B1 = 2000;
+    const primes = [];
+    const comp = new Uint8Array(B1 + 1);
+    for (let i = 2; i <= B1; i++) {
+      if (!comp[i]) {
+        primes.push(i);
+        for (let j = i * i; j <= B1; j += i) comp[j] = 1;
+      }
+    }
+    for (let sigma = 6n; sigma < 18n; sigma++) {
+      if (jobId !== currentJobId) return null;
+      const u = mod(sigma * sigma - 5n);
+      const v = mod(4n * sigma);
+      const vmu = mod(v - u);
+      const u3 = mod(mod(u * u) * u);
+      const denom = mod(16n * mod(u3 * v));
+      const g0 = gcd(denom, n);
+      if (g0 > 1n && g0 < n) return g0;
+      if (g0 === n) continue;
+      // modular inverse via extended gcd
+      let t = 0n, nt = 1n, r = n, nr = denom;
+      while (nr !== 0n) { const q = r / nr; [t, nt] = [nt, t - q * nt]; [r, nr] = [nr, r - q * nr]; }
+      const inv = mod(t);
+      const a24 = mod(mod(mod(vmu * vmu) * vmu) * mod(3n * u + v) * inv);
+      let P = [u3, mod(mod(v * v) * v)];
+      for (const p of primes) {
+        let pe = p;
+        while (pe * p <= B1) pe *= p;
+        P = ladder(BigInt(pe), P, a24);
+      }
+      const g = gcd(P[1], n);
+      if (g > 1n && g < n) return g;
+      await yieldSlice();
+    }
+    return null;
+  }
+
   // --- 끊기지 않는 비동기 무제한 Brent–Pollard's Rho ---
   async function pollardRhoContinuous(n, jobId, onHeartbeat) {
     if ((n & 1n) === 0n) return 2n;
@@ -619,8 +687,15 @@ function __compendiumWorkerMain(workerScope) {
     let lastYield = performance.now();
     let lastBeat = lastYield;
     let totalIters = 0;
+    let triedEcm = false;
 
     for (let c = 1n; ; c++) {
+      if (!triedEcm && totalIters >= 60000 && n >= 1000000000000000000n) {
+        triedEcm = true;
+        const ecmFactor = await ecmStage1Fallback(n, jobId);
+        if (jobId !== currentJobId) return null;
+        if (ecmFactor && ecmFactor > 1n && ecmFactor < n) return ecmFactor;
+      }
       let y = (c + 2n) % n;
       if (y === 0n) y = 2n;
       const m = 128n;
@@ -3531,6 +3606,41 @@ function __compendiumWorkerMain(workerScope) {
             highlight: true,
             formula: `2^d ≡ ±1 또는 2^(2^r·d) ≡ −1 (mod ${nDisp}),  ${nDisp} ∉ ℙ`
           });
+        }
+      }
+
+      // 큰 수에 대한 두 양의 세제곱수의 합 약수 기반 고속 판정: n = (a+b)(a^2 - ab + b^2)
+      if (allDivisors && absN > 1000000000000n) {
+        const cubePairs = [];
+        for (const d of allDivisors) {
+          const q = absN / d;
+          if (4n * q < d * d) continue;
+          const rem = 4n * q - d * d;
+          if (rem % 3n !== 0n) continue;
+          const diffSq = rem / 3n;
+          if (!isPerfectSquare(diffSq)) continue;
+          const diff = isqrt(diffSq);
+          if (diff >= d || ((d - diff) & 1n) !== 0n) continue;
+          const a = (d - diff) / 2n;
+          const b = (d + diff) / 2n;
+          if (a > 0n && a <= b) cubePairs.push([a, b]);
+        }
+        if (cubePairs.length > 0) {
+          const eq = cubePairs.slice(0, 3).map(([a, b]) => `${fmtBig(a, 12)}^3 + ${fmtBig(b, 12)}^3`).join(" = ") + ` = ${nDisp}`;
+          if (cubePairs.length >= 2) {
+            divisorProps.push({
+              name: "택시형 다중 세제곱 합 수",
+              term: "sum_of_cubes",
+              highlight: true,
+              formula: eq
+            });
+          } else {
+            divisorProps.push({
+              name: "두 양의 세제곱수의 합인 수",
+              term: "sum_of_cubes",
+              formula: eq
+            });
+          }
         }
       }
 
