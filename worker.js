@@ -1649,6 +1649,101 @@ function __compendiumWorkerMain(workerScope) {
         });
       }
 
+      // 순열 소수 (Permutable prime): 모든 자릿수 순열이 소수
+      if (len === 1 || (len >= 2 && /^1+$/.test(absStr))) {
+        groups.primeTraits.push({
+          name: "순열 소수",
+          term: "permutable_prime",
+          highlight: len >= 2,
+          formula: `모든 자릿수 순열 ∈ ℙ (${nDisp})`
+        });
+      } else if (len >= 2 && len <= 6 && /^[1379]+$/.test(absStr)) {
+        const chars = absStr.split("").sort();
+        const used = new Array(len).fill(false);
+        let allPermPrime = true;
+        const permExamples = [];
+        const dfsPerm = (cur) => {
+          if (!allPermPrime) return;
+          if (cur.length === len) {
+            const v = BigInt(cur);
+            if (!isProbablePrime(v)) { allPermPrime = false; return; }
+            if (permExamples.length < 4) permExamples.push(cur);
+            return;
+          }
+          for (let i = 0; i < len; i++) {
+            if (used[i] || (i > 0 && chars[i] === chars[i - 1] && !used[i - 1])) continue;
+            used[i] = true;
+            dfsPerm(cur + chars[i]);
+            used[i] = false;
+          }
+        };
+        dfsPerm("");
+        if (allPermPrime) {
+          groups.primeTraits.push({
+            name: "순열 소수",
+            term: "permutable_prime",
+            highlight: true,
+            formula: `{${permExamples.join(", ")}${len > 2 ? ", …" : ""}} ⊂ ℙ`
+          });
+        }
+      }
+
+      // NSW 소수 (Newman-Shanks-Williams prime): S_{2m+1} ∈ ℙ
+      if (n >= 7n) {
+        let sPrev = 1n, sCur = 1n;
+        for (let idx = 2; allowWork("NSW 소수 탐색"); idx++) {
+          const sNext = 2n * sCur + sPrev;
+          if (sNext === n) {
+            if ((idx & 1) === 1) {
+              groups.primeTraits.push({
+                name: "NSW 소수",
+                term: "nsw_prime",
+                highlight: true,
+                formula: `S_${idx} = ${nDisp} ∈ ℙ`
+              });
+            }
+            break;
+          }
+          if (sNext > n) break;
+          sPrev = sCur; sCur = sNext;
+        }
+      }
+
+      // 소수 삼중쌍 (p, p+2, p+6) 또는 (p, p+4, p+6) & 소수 사중쌍 (p, p+2, p+6, p+8)
+      if (n >= 5n) {
+        const isP = (x) => x >= 2n && isProbablePrime(x);
+        const quadStarts = [n, n - 2n, n - 6n, n - 8n];
+        let foundQuad = null;
+        for (const q0 of quadStarts) {
+          if (q0 >= 5n && isP(q0) && isP(q0 + 2n) && isP(q0 + 6n) && isP(q0 + 8n)) {
+            foundQuad = q0;
+            break;
+          }
+        }
+        if (foundQuad !== null) {
+          groups.primeTraits.push({
+            name: "소수 사중쌍",
+            term: "prime_tuple",
+            highlight: true,
+            formula: `(${fmtBig(foundQuad, 12)}, ${fmtBig(foundQuad + 2n, 12)}, ${fmtBig(foundQuad + 6n, 12)}, ${fmtBig(foundQuad + 8n, 12)}) ⊂ ℙ`
+          });
+        }
+        const triPatterns = [
+          [n, n + 2n, n + 6n], [n - 2n, n, n + 4n], [n - 6n, n - 4n, n],
+          [n, n + 4n, n + 6n], [n - 4n, n, n + 2n], [n - 6n, n - 2n, n]
+        ];
+        for (const [t1, t2, t3] of triPatterns) {
+          if (t1 >= 5n && isP(t1) && isP(t2) && isP(t3)) {
+            groups.primeTraits.push({
+              name: "소수 삼중쌍",
+              term: "prime_tuple",
+              formula: `(${fmtBig(t1, 12)}, ${fmtBig(t2, 12)}, ${fmtBig(t3, 12)}) ⊂ ℙ`
+            });
+            break;
+          }
+        }
+      }
+
       if (true) {
         const np2 = n + 2n;
         if (isProbablePrime(np2)) {
@@ -2280,6 +2375,134 @@ function __compendiumWorkerMain(workerScope) {
             if (val > n) break;
             row = next;
           }
+        }
+      }
+
+      // 오각삼각수: 삼각수이면서 오각수
+      if (isPerfectSquare(8n * n + 1n) && isPerfectSquare(24n * n + 1n)) {
+        const pm = isqrt(24n * n + 1n);
+        if ((pm + 1n) % 6n === 0n) {
+          const triK = (isqrt(8n * n + 1n) - 1n) / 2n;
+          const pentK = (pm + 1n) / 6n;
+          groups.algebraic.push({
+            name: "오각삼각수",
+            term: "polygonal",
+            highlight: n > 1n,
+            formula: `T_${fmtBig(triK, 12)} = P_${fmtBig(pentK, 12)} = ${nDisp}`
+          });
+        }
+      }
+
+      // 프로트 수: k·2^m + 1 (k 홀수, 2^m > k)
+      if (n >= 3n && (n & 1n) === 1n) {
+        let rem = n - 1n, mPow = 0;
+        while ((rem & 1n) === 0n) { rem >>= 1n; mPow++; }
+        if (mPow >= 1 && (1n << BigInt(mPow)) > rem) {
+          groups.algebraic.push({
+            name: "프로트 수",
+            term: "proth_number",
+            formula: `${fmtBig(rem, 12)} × 2^${mPow} + 1 = ${nDisp}  (2^${mPow} > ${fmtBig(rem, 12)})`
+          });
+        }
+      }
+
+      // 실베스터 수: a_0 = 2, a_{k+1} = a_k^2 - a_k + 1
+      {
+        let sv = 2n;
+        for (let idx = 0; sv <= n && allowWork("실베스터 수 탐색"); idx++) {
+          if (sv === n) {
+            groups.algebraic.push({
+              name: "실베스터 수",
+              term: "sylvester_catalan",
+              highlight: true,
+              formula: `a_${idx} = ${nDisp}`
+            });
+            break;
+          }
+          sv = sv * sv - sv + 1n;
+        }
+      }
+
+      // 카탈랑–메르센 수: c_0 = 2, c_{k+1} = 2^{c_k} - 1
+      {
+        const cmVals = [2n, 3n, 7n, 127n, (1n << 127n) - 1n];
+        const cmIdx = cmVals.indexOf(n);
+        if (cmIdx !== -1) {
+          groups.algebraic.push({
+            name: "카탈랑–메르센 수",
+            term: "sylvester_catalan",
+            highlight: true,
+            formula: cmIdx === 0 ? `c_0 = 2` : `c_${cmIdx} = 2^(c_${cmIdx - 1}) − 1 = ${nDisp}`
+          });
+        }
+      }
+
+      // 나라야나 소 수열: a_0=a_1=a_2=1, a_k = a_{k-1} + a_{k-3}
+      if (n === 1n) {
+        groups.algebraic.push({ name: "나라야나 소 수열", term: "narayana_tetranacci", formula: `a_0 = a_1 = a_2 = 1` });
+      } else {
+        let a0 = 1n, a1 = 1n, a2 = 1n;
+        for (let idx = 3; allowWork("나라야나 소 수열 탐색"); idx++) {
+          const a3 = a2 + a0;
+          if (a3 === n) {
+            groups.algebraic.push({ name: "나라야나 소 수열", term: "narayana_tetranacci", formula: `a_${idx} = a_${idx - 1} + a_${idx - 3} = ${nDisp}` });
+            break;
+          }
+          if (a3 > n) break;
+          a0 = a1; a1 = a2; a2 = a3;
+        }
+      }
+
+      // 테트라나치 수: 1, 1, 2, 4, 8, 15, 29, 56...
+      if (n === 1n) {
+        groups.algebraic.push({ name: "테트라나치 수", term: "narayana_tetranacci", formula: `T_3 = T_4 = 1` });
+      } else {
+        let t0 = 0n, t1 = 0n, t2 = 1n, t3 = 1n;
+        for (let idx = 5; allowWork("테트라나치 수 탐색"); idx++) {
+          const t4 = t0 + t1 + t2 + t3;
+          if (t4 === n) {
+            groups.algebraic.push({ name: "테트라나치 수", term: "narayana_tetranacci", formula: `T_${idx} = ${nDisp}` });
+            break;
+          }
+          if (t4 > n) break;
+          t0 = t1; t1 = t2; t2 = t3; t3 = t4;
+        }
+      }
+
+      // 모저의 원 분할 수: C(k,4) + C(k,2) + 1
+      const moserK = findPolyK(k => (k * (k - 1n) * (k - 2n) * (k - 3n)) / 24n + (k * (k - 1n)) / 2n + 1n);
+      if (moserK !== null) {
+        const kStr = fmtBig(moserK, 12);
+        groups.algebraic.push({
+          name: "모저의 원 분할 수",
+          term: "moser_circle",
+          formula: `C(${kStr}, 4) + C(${kStr}, 2) + 1 = ${nDisp}`
+        });
+      }
+
+      // 마르코프 수: x^2 + y^2 + z^2 = 3xyz
+      if (n === 1n || n === 2n) {
+        groups.algebraic.push({ name: "마르코프 수", term: "markov_number", highlight: true, formula: n === 1n ? `1^2 + 1^2 + 1^2 = 3·1·1·1` : `1^2 + 1^2 + 2^2 = 3·1·1·2` });
+      } else {
+        const mStack = [[1n, 2n, 5n]];
+        let mTriple = null;
+        while (mStack.length > 0 && allowWork("마르코프 수 탐색")) {
+          const [x, y, z] = mStack.pop();
+          if (z === n) { mTriple = [x, y, z]; break; }
+          if (z > n) continue;
+          const z1 = 3n * x * z - y;
+          const z2 = 3n * y * z - x;
+          if (z1 <= n) mStack.push([x, z, z1]);
+          if (z2 <= n) mStack.push([y, z, z2]);
+        }
+        if (mTriple) {
+          const [mx, my, mz] = mTriple;
+          groups.algebraic.push({
+            name: "마르코프 수",
+            term: "markov_number",
+            highlight: true,
+            formula: `${fmtBig(mx, 10)}^2 + ${fmtBig(my, 10)}^2 + ${fmtBig(mz, 10)}^2 = 3·${fmtBig(mx, 10)}·${fmtBig(my, 10)}·${fmtBig(mz, 10)}`
+          });
         }
       }
 
@@ -3010,6 +3233,39 @@ function __compendiumWorkerMain(workerScope) {
           formula: `${nDisp} = ${hexStr.length <= 24 ? hexStr : hexStr.slice(0, 16) + "…"}₁₆`
         });
       }
+
+      // 이중 기수 회문수 (10진 & 2진 동시 회문)
+      if (len >= 2 && absStr === absStr.split("").reverse().join("") && binStr === binStr.split("").reverse().join("")) {
+        groups.digits.push({
+          name: "이중 기수 회문수",
+          term: "palindrome",
+          highlight: true,
+          formula: `${nDisp}₁₀ = ${binStr.length <= 24 ? binStr : binStr.slice(0, 16) + "…"}₂`
+        });
+      }
+
+      // 단조 증가수 / 단조 감소수 (2자리 이상, 모든 자릿수 동일 제외)
+      if (len >= 2) {
+        let nonDec = true, nonInc = true;
+        for (let i = 1; i < len; i++) {
+          if (absStr[i] < absStr[i - 1]) nonDec = false;
+          if (absStr[i] > absStr[i - 1]) nonInc = false;
+          if (!nonDec && !nonInc) break;
+        }
+        if (nonDec && !nonInc) {
+          groups.digits.push({
+            name: "단조 증가수",
+            term: "monotonic_digits",
+            formula: len <= 12 ? absStr.split("").join(" ≤ ") : `d_1 ≤ d_2 ≤ … ≤ d_${len}`
+          });
+        } else if (nonInc && !nonDec) {
+          groups.digits.push({
+            name: "단조 감소수",
+            term: "monotonic_digits",
+            formula: len <= 12 ? absStr.split("").join(" ≥ ") : `d_1 ≥ d_2 ≥ … ≥ d_${len}`
+          });
+        }
+      }
     }
 
     // 주케르만 수 (Zuckerman Number: 자릿수의 곱으로 나누어떨어지는 자연수)
@@ -3590,6 +3846,7 @@ function __compendiumWorkerMain(workerScope) {
 
       // 3-평활수 & 7-평활수
       const maxPF = sortedFactors.length > 0 ? sortedFactors[sortedFactors.length - 1].p : 1n;
+      const minPF = sortedFactors.length > 0 ? sortedFactors[0].p : 1n;
       if (maxPF <= 3n) {
         divisorProps.push({
           name: "3-평활수",
@@ -3602,6 +3859,48 @@ function __compendiumWorkerMain(workerScope) {
           term: "smooth_number",
           formula: `max(p | ${nDisp}) = ${maxPF} ≤ 7`
         });
+      }
+      if (minPF >= 5n) {
+        divisorProps.push({
+          name: "5-거친 수",
+          term: "rough_number",
+          formula: `min(p | ${nDisp}) = ${fmtBig(minPF, 14)} ≥ 5`
+        });
+      }
+
+      // 조르당–폴랴 수 (팩토리얼들의 곱)
+      if (absN > 1n && minPF === 2n) {
+        const facts = [];
+        let fv = 1n;
+        for (let k = 2; ; k++) {
+          fv *= BigInt(k);
+          if (fv > absN) break;
+          if (absN % fv === 0n) facts.push([k, fv]);
+        }
+        let jpResult = null;
+        const dfsJP = (rem, maxIdx, chosen) => {
+          if (jpResult || !allowWork("조르당–폴랴 수 탐색")) return;
+          if (rem === 1n) { jpResult = chosen.slice(); return; }
+          for (let i = maxIdx; i >= 0; i--) {
+            const [k, f] = facts[i];
+            if (rem % f === 0n) {
+              chosen.push(k);
+              dfsJP(rem / f, i, chosen);
+              chosen.pop();
+              if (jpResult) return;
+            }
+          }
+        };
+        if (facts.length > 0) dfsJP(absN, facts.length - 1, []);
+        if (jpResult) {
+          const expr = jpResult.length <= 10 ? jpResult.map(k => `${k}!`).join(" × ") : `${jpResult.slice(0, 6).map(k => `${k}!`).join(" × ")} × …`;
+          divisorProps.push({
+            name: "조르당–폴랴 수",
+            term: "jordan_polya",
+            highlight: jpResult.length >= 2,
+            formula: `${expr} = ${nDisp}`
+          });
+        }
       }
 
       // 3-준소수 (Ω(n) = 3)
