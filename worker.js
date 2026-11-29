@@ -1643,7 +1643,7 @@ function __compendiumWorkerMain(workerScope) {
       if (len >= 2 && /^1+$/.test(absStr)) {
         groups.primeTraits.push({
           name: "레퓨닛 소수",
-          term: "repdigit_repunit",
+          term: "repdigit_pandigital",
           highlight: true,
           formula: `R_${len} = (10^${len} − 1) ÷ 9 = ${nDisp} ∈ ℙ`
         });
