@@ -1611,14 +1611,18 @@ function __compendiumWorkerMain(workerScope) {
       }
 
       // 가법 소수: p ∈ ℙ 이고 s_10(p) ∈ ℙ
-      if (digitSum >= 2n && isProbablePrime(digitSum)) {
-        groups.primeTraits.push({
-          name: "가법 소수",
-          term: "additive_prime",
-          highlight: len >= 2,
-          formula: `s_10(${nDisp}) = ${fmtBig(digitSum)} ∈ ℙ`,
-          displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
-        });
+      {
+        let pDigitSum = 0n;
+        for (let i = 0; i < absStr.length; i++) pDigitSum += BigInt(absStr.charCodeAt(i) - 48);
+        if (pDigitSum >= 2n && isProbablePrime(pDigitSum)) {
+          groups.primeTraits.push({
+            name: "가법 소수",
+            term: "additive_prime",
+            highlight: len >= 2,
+            formula: `s_10(${nDisp}) = ${fmtBig(pDigitSum)} ∈ ℙ`,
+            displayExplanation: "s₁₀(n)은 n의 십진 각 자릿수의 합입니다."
+          });
+        }
       }
 
       // 타비트 소수: 3·2^k − 1 ∈ ℙ
