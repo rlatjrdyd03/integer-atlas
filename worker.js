@@ -958,6 +958,67 @@ function __compendiumWorkerMain(workerScope) {
     if (witness) result.displayWitness = witness.map(String);
   }
 
+  function divisorDisplayData(n, factors) {
+    const count=factors.reduce((total,f)=>total*BigInt(f.exp+1),1n);
+    let divisors=count<=64n?[1n]:null;
+    let unitary=factors.length<=6?[1n]:null;
+    for (const {p,exp} of factors) {
+      if (divisors) {
+        const previous=divisors.slice();
+        let power=1n;
+        for (let e=1;e<=exp;e++) {power*=p;for(const d of previous)divisors.push(d*power);}
+      }
+      if (unitary) {const power=p**BigInt(exp);unitary=unitary.concat(unitary.map(d=>d*power));}
+    }
+    const sort=values=>values?.sort((a,b)=>a<b?-1:a>b?1:0);
+    sort(divisors);sort(unitary);
+    return {count,divisors,proper:divisors?.filter(d=>d!==n),unitaryProper:unitary?.filter(d=>d!==n)};
+  }
+
+  function displayTerms(values, mapper=value=>fmtBig(value), separator=" + ") {
+    if (!values) return null;
+    if (!values.length) return "0";
+    const terms=values.map(mapper);
+    return terms.length<=10?terms.join(separator):[...terms.slice(0,4),"…",...terms.slice(-2)].join(separator);
+  }
+
+  function explainDivisorProperties(properties,n,factors,prepared=null) {
+    const data=prepared?.data || divisorDisplayData(n,factors), value=fmtBig(n);
+    const sigma=prepared?.sigma ?? sigmaFromFactors(factors), properSum=sigma-n;
+    const sum=displayTerms(data.divisors), proper=displayTerms(data.proper);
+    for(const property of properties) {
+      if (property.displayExplanation) continue;
+      property.evidence ||= property.formula;
+      if (property.term==="refactorable") {
+        property.displayFormula=`d(${value}) = ${data.count}; ${value} / d(${value}) = ${fmtBig(n/data.count)}`;
+        property.displayExplanation="d(n)은 양의 약수의 개수입니다."+(data.divisors?` 양의 약수: ${displayTerms(data.divisors, d=>fmtBig(d),", ")}.`:"");
+      } else if (property.term==="arithmetic") {
+        property.displayFormula=`σ(${value}) / d(${value}) = ${sum?`(${sum})`:fmtBig(sigma)} / ${data.count} = ${fmtBig(sigma/data.count)}`;
+        property.displayExplanation="σ(n)은 양의 약수의 합이고, d(n)은 양의 약수의 개수입니다.";
+      } else if (property.term==="harmonic_number") {
+        if(data.divisors) property.displayFormula=`H(${value}) = ${data.count} / (${displayTerms(data.divisors,d=>`1/${fmtBig(d)}`)}) = ${fmtBig(n*data.count/sigma)}`;
+        property.displayExplanation="H(n)은 양의 약수들의 조화평균입니다. 약수 개수를 약수들의 역수 합으로 나눕니다.";
+      } else if (property.term==="almost_perfect") {
+        property.displayFormula=`s(${value}) = ${proper?`${proper} = `:""}${fmtBig(properSum)} = ${value} − 1`;
+        property.displayExplanation="s(n)은 자기 자신을 제외한 양의 약수의 합입니다.";
+      } else if (property.term==="duffinian") {
+        property.displayFormula=`gcd(${value}, σ(${value})) = gcd(${value}, ${sum?`(${sum})`:fmtBig(sigma)}) = 1`;
+        property.displayExplanation="σ(n)은 양의 약수의 합입니다. gcd는 두 수의 최대공약수이며, 그 값이 1이면 서로소입니다.";
+      } else if (property.term==="sublime") {
+        property.displayFormula=`d(${value}) = ${data.count}; σ(${value}) = ${sum?`${sum} = `:""}${fmtBig(sigma)}`;
+        property.displayExplanation="d(n)은 약수의 개수이고 σ(n)은 약수의 합입니다. 두 값이 모두 완전수입니다.";
+      } else if (property.term==="superperfect") {
+        property.displayExplanation="σ(n)은 양의 약수의 합입니다. 그 결과의 약수 합을 한 번 더 구하면 원래 수의 두 배가 됩니다.";
+      } else if (property.term==="highly_composite") {
+        property.displayExplanation="d(n)은 양의 약수의 개수입니다. 더 작은 모든 양의 정수보다 약수가 많습니다.";
+      } else if (property.term==="superabundant") {
+        property.displayExplanation="σ(n)은 양의 약수의 합입니다. 약수 합을 원래 수로 나눈 비율을 비교합니다.";
+      } else if (property.term==="perfect_totient" || property.term==="primitive_root_modulus") {
+        property.displayExplanation="φ(n)은 1부터 n까지의 정수 중 n과 서로소인 수의 개수입니다.";
+      }
+    }
+  }
+
   async function collectTaxonomyFast(n, prime, publish) {
     const results = {};
     const put = (id, value, formula, confidence, facts) => { results[id] = relationResult(value, formula, confidence, facts); };
@@ -1131,13 +1192,19 @@ function __compendiumWorkerMain(workerScope) {
       }
       if (results.hyperperfect.state === "true") presentation(results.hyperperfect, `${fmtBig(n)} = 1 + ${results.hyperperfect.facts["hyperperfect.k"]} × (${fmtBig(sigma)} − ${fmtBig(n)} − 1)`);
     }
+    const divisorIllustration=divisorDisplayData(n,factors);
     for (const id of ["deficient","perfect","abundant"]) {
       const sign=id==="deficient"?"<":id==="perfect"?"=":">";
-      presentation(results[id], `s(${fmtBig(n)}) = σ(${fmtBig(n)}) − ${fmtBig(n)} = ${fmtBig(sigma-n)} ${sign} ${fmtBig(n)}`);
+      const terms=displayTerms(divisorIllustration.proper);
+      presentation(results[id], `s(${fmtBig(n)}) = ${terms?(terms===fmtBig(sigma-n)?"":`${terms} = `):`σ(${fmtBig(n)}) − ${fmtBig(n)} = `}${sign==="="?fmtBig(n):`${fmtBig(sigma-n)} ${sign} ${fmtBig(n)}`}`);
+      results[id].displayExplanation="s(n)은 자기 자신을 제외한 양의 약수의 합입니다.";
     }
     for (const id of ["unitary_deficient","unitary_perfect","unitary_abundant"]) {
       const sign=id==="unitary_deficient"?"<":id==="unitary_perfect"?"=":">";
-      presentation(results[id], `s*(${fmtBig(n)}) = σ*(${fmtBig(n)}) − ${fmtBig(n)} = ${fmtBig(unitary-n)} ${sign} ${fmtBig(n)}`);
+      const terms=displayTerms(divisorIllustration.unitaryProper);
+      presentation(results[id], `s*(${fmtBig(n)}) = ${terms?(terms===fmtBig(unitary-n)?"":`${terms} = `):`σ*(${fmtBig(n)}) − ${fmtBig(n)} = `}${sign==="="?fmtBig(n):`${fmtBig(unitary-n)} ${sign} ${fmtBig(n)}`}`);
+      results[id].displayExplanation="s*(n)은 자기 자신을 제외한 유니타리 약수의 합입니다. 유니타리 약수 d는 d와 n/d가 서로소인 약수입니다.";
+      if(divisorIllustration.unitaryProper) results[id].displayDivisors=divisorIllustration.unitaryProper.map(String);
     }
     return results;
   }
@@ -2672,6 +2739,12 @@ function __compendiumWorkerMain(workerScope) {
     const extraDigits = [];
     const relationResults = collectTaxonomyFactors(n, sortedFactors);
     const factorConfidence = sortedFactors.every(f => f.p < (1n << 64n)) ? "proven" : "probable";
+    const illustration = isPos ? {data:divisorDisplayData(n,sortedFactors), sigma:sigmaFromFactors(sortedFactors)} : null;
+    const publishProgress = onProgress;
+    onProgress = properties => {
+      if (isPos) explainDivisorProperties(divisorProps,n,sortedFactors,illustration);
+      publishProgress(properties);
+    };
 
     if (isZero) return { divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence };
     if (absN === 1n) {
@@ -2686,6 +2759,7 @@ function __compendiumWorkerMain(workerScope) {
         divisorProps.push({ name: "거의 완전수", term: "almost_perfect", formula: `s(1) = 0 = 1 − 1` });
       }
       if (isPos) extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: `1^2 + 0^2 = 1` });
+      if (isPos) explainDivisorProperties(divisorProps,n,sortedFactors,illustration);
       return { divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence };
     }
 
@@ -3303,6 +3377,7 @@ function __compendiumWorkerMain(workerScope) {
       if (isPos) extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: sqFormula });
     }
 
+    if (isPos) explainDivisorProperties(divisorProps,n,sortedFactors,illustration);
     return { divisorProps, extraAlgebraic, extraDigits, relationResults, factorConfidence };
   }
 

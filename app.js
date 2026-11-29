@@ -121,7 +121,7 @@
       return;
     }
     try {
-      worker = new Worker("worker.js?v=defining-formulas-1");
+      worker = new Worker("worker.js?v=divisor-explanations-1");
       const createdWorker = worker;
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
@@ -152,7 +152,7 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js?v=defining-formulas-1";
+    script.src = "worker.js?v=divisor-explanations-1";
     script.onload = function () {
       if (generation !== workerGeneration) return;
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;
@@ -439,6 +439,7 @@
         <button type="button" class="${cls}" data-term="${escapeHtml(p.term || p.propertyId)}" data-prop-name="${escapeHtml(p.name)}">${escapeHtml(p.name)}</button>
         ${p.confidence !== "proven" ? '<span class="property-probable">잠정 · 소수성 미증명</span>' : ""}
         ${p.formula ? `<span class="prop-formula-eq">${formatMathHtml(p.formula)}</span>` : ""}
+        ${p.explanation ? `<span class="property-proof">${escapeHtml(p.explanation)}</span>` : ""}
         ${proof ? `<span class="property-proof">${escapeHtml(proof)}</span>` : ""}
         ${!nested && p.ancestors.length ? `<button type="button" class="text-action-btn ancestor-open-btn" data-ancestor-owner="${escapeHtml(p.propertyId)}" aria-haspopup="dialog" aria-controls="ancestorDialog">${escapeHtml(p.name)}의 상위 성질 · ${p.ancestors.length}개</button>` : ""}
       </div>`;

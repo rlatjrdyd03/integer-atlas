@@ -62,7 +62,7 @@
         if (!inDomain && p.name !== '짝수') continue;
         if (definitions.has(id) && direct[id]) { legacyEvidence.set(id, p.formula); continue; }
         const key = definitions.has(id) && inDomain ? id : `legacy:${p.name}`;
-        nodes.set(key, { ...p, formula: definingFormula(p, n), propertyId: key, category: fallbackCategories[group], confidence: p.confidence || 'proven', evidence: p.evidence || p.formula, ancestors: [] });
+        nodes.set(key, { ...p, formula: p.displayFormula || definingFormula(p, n), explanation: p.displayExplanation, propertyId: key, category: fallbackCategories[group], confidence: p.confidence || 'proven', evidence: p.evidence || p.formula, ancestors: [] });
       }
     }
     for (const [id, value] of Object.entries(direct)) {
@@ -70,7 +70,7 @@
       results[id] = { ...value };
       if (value.state !== 'true') continue;
       const def = definitions.get(id);
-      nodes.set(id, { propertyId: id, name: def.label, term: id, formula: value.displayFormula || (id === 'two_squares' && legacyEvidence.get(id)) || value.formula || def.definition, category: basicProperties.has(id) ? 'fundamental' : def.category, confidence: value.confidence, evidence: value.evidence, facts: value.facts, ancestors: [] });
+      nodes.set(id, { propertyId: id, name: def.label, term: id, formula: value.displayFormula || (id === 'two_squares' && legacyEvidence.get(id)) || value.formula || def.definition, explanation: value.displayExplanation, category: basicProperties.has(id) ? 'fundamental' : def.category, confidence: value.confidence, evidence: value.evidence, facts: value.facts, ancestors: [] });
     }
     const trueProven = id => results[id]?.state === 'true' && results[id]?.confidence === 'proven';
     let changed = true;

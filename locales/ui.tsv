@@ -1,4 +1,15 @@
 # Korean source|English|Japanese
+s(n)은 자기 자신을 제외한 양의 약수의 합입니다.|s(n) is the sum of positive divisors excluding n itself.|s(n)は、自分自身を除く正の約数の和です。
+s*(n)은 자기 자신을 제외한 유니타리 약수의 합입니다. 유니타리 약수 d는 d와 n/d가 서로소인 약수입니다.|s*(n) is the sum of unitary divisors excluding n itself. A divisor d is unitary when d and n/d are coprime.|s*(n)は、自分自身を除くユニタリ約数の和です。dとn/dが互いに素である約数dをユニタリ約数と呼びます。
+d(n)은 양의 약수의 개수입니다.|d(n) is the number of positive divisors.|d(n)は正の約数の個数です。
+σ(n)은 양의 약수의 합이고, d(n)은 양의 약수의 개수입니다.|σ(n) is the sum of positive divisors, and d(n) is their count.|σ(n)は正の約数の和、d(n)はその個数です。
+H(n)은 양의 약수들의 조화평균입니다. 약수 개수를 약수들의 역수 합으로 나눕니다.|H(n) is the harmonic mean of the positive divisors: their count divided by the sum of their reciprocals.|H(n)は正の約数の調和平均です。約数の個数を、各約数の逆数の和で割ります。
+σ(n)은 양의 약수의 합입니다. gcd는 두 수의 최대공약수이며, 그 값이 1이면 서로소입니다.|σ(n) is the sum of positive divisors. gcd is the greatest common divisor; a value of 1 means the numbers are coprime.|σ(n)は正の約数の和です。gcdは最大公約数で、値が1なら互いに素です。
+d(n)은 약수의 개수이고 σ(n)은 약수의 합입니다. 두 값이 모두 완전수입니다.|d(n) counts divisors and σ(n) sums them. Both values are perfect numbers.|d(n)は約数の個数、σ(n)は約数の和です。両方の値が完全数です。
+σ(n)은 양의 약수의 합입니다. 그 결과의 약수 합을 한 번 더 구하면 원래 수의 두 배가 됩니다.|σ(n) is the sum of positive divisors. Summing the divisors of that result gives twice the original number.|σ(n)は正の約数の和です。その結果の約数の和をもう一度求めると、元の数の2倍になります。
+d(n)은 양의 약수의 개수입니다. 더 작은 모든 양의 정수보다 약수가 많습니다.|d(n) counts positive divisors. This count exceeds that of every smaller positive integer.|d(n)は正の約数の個数です。より小さいすべての正整数よりも約数が多くなります。
+σ(n)은 양의 약수의 합입니다. 약수 합을 원래 수로 나눈 비율을 비교합니다.|σ(n) is the sum of positive divisors. The ratio of that sum to the original number is compared.|σ(n)は正の約数の和です。その和を元の数で割った比率を比較します。
+φ(n)은 1부터 n까지의 정수 중 n과 서로소인 수의 개수입니다.|φ(n) counts integers from 1 through n that are coprime to n.|φ(n)は、1からnまでの整数のうちnと互いに素であるものの個数です。
 각형은 자와 컴퍼스로 작도 가능|-gon is constructible with straightedge and compass|角形は定規とコンパスで作図可能
 입력 형식이 올바르지 않습니다. 양의 정수(예: 1729, 220) 또는 거듭제곱·계승식(예: 2^64+1, 40!)을 입력하십시오.|Invalid format. Enter a positive integer (e.g. 1729, 220) or a power/factorial expression (e.g. 2^64+1, 40!).|形式が正しくありません。正整数（例：1729、220）または冪・階乗の式（例：2^64+1、40!）を入力してください。
 1 이상의 양의 정수를 입력해 주세요. 0과 음수는 지원하지 않습니다.|Enter a positive integer (n ≥ 1). Zero and negative values are not supported.|1以上の正整数を入力してください。0と負数には対応していません。

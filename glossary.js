@@ -457,7 +457,7 @@ window.MATH_GLOSSARY = {
   },
   unitary_perfect: {
     title: "유니타리 완전수 (Unitary Perfect Number)",
-    symbol: "σ*(n) − n = n",
+    symbol: "s*(n) = σ*(n) − n = n",
     def: "약수 d 중 몫 n/d와 서로소(gcd(d, n/d) = 1)인 약수를 유니타리 약수라 하며, 자기 자신을 제외한 유니타리 진약수들의 합이 자기 자신과 같아지는 수입니다.",
     note: "현재까지 인류가 발견한 유니타리 완전수는 6, 60, 90, 87360, 그리고 24자리 수인 146361946186458562560000 단 다섯 개뿐입니다."
   },

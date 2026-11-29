@@ -29,6 +29,18 @@ async function run() {
     const fast = await scope.audit.collectTaxonomyFast(n, f.expected.prime, () => {});
     const factors = f.factors.map(p => ({...p, p: BigInt(p.pStr)}));
     const results = {...fast, ...scope.audit.collectTaxonomyFactors(n, factors)};
+    for (const id of ['unitary_deficient','unitary_perfect','unitary_abundant']) {
+      const result=results[id];
+      assert(result.displayFormula.startsWith('s*(') && result.displayExplanation, 'Unitary notation/explanation missing');
+      if(result.displayDivisors) {
+        const divisors=result.displayDivisors.map(BigInt);
+        const gcd=(a,b)=>b===0n?a:gcd(b,a%b);
+        assert(divisors.every(d=>d>0n && d<n && n%d===0n && gcd(d,n/d)===1n), 'Invalid unitary proper divisor');
+        const reference=[];
+        for(let d=1n;d<n;d++)if(n%d===0n&&gcd(d,n/d)===1n)reference.push(d.toString());
+        assert(reference.join(',')===result.displayDivisors.join(','), 'Unitary divisor explanation is incomplete');
+      }
+    }
     for (const [id, result] of Object.entries(results)) {
       if (!result.displayWitness) continue;
       assert(result.state === 'true' && result.displayFormula, 'Witness attached to a non-true result');
@@ -112,6 +124,8 @@ async function run() {
   assert(presentationTimeout.three_squares.state==='true' && !presentationTimeout.three_squares.displayWitness && presentationTimeout.three_squares.displayFormula.includes('a^2 + b^2 + c^2'), 'Presentation timeout changed the verdict or invented a witness');
   const displayView=project({}, {three_squares:{...direct(),formula:'verification algorithm',evidence:'kept evidence',displayFormula:'13 = 0^2 + 2^2 + 3^2'}}, '13');
   assert(displayView.all[0].formula==='13 = 0^2 + 2^2 + 3^2' && displayView.all[0].evidence==='kept evidence','Display and evidence were not separated');
+  const sixty=scope.audit.collectTaxonomyFactors(60n,[{p:2n,pStr:'2',exp:2},{p:3n,pStr:'3',exp:1},{p:5n,pStr:'5',exp:1}]);
+  assert(sixty.unitary_perfect.displayFormula==='s*(60) = 1 + 3 + 4 + 5 + 12 + 15 + 20 = 60','Unitary perfect number should show its actual proper-divisor sum');
   const probable = scope.audit.collectTaxonomyFactors((1n << 127n)-1n, [{p: (1n << 127n)-1n, pStr: ((1n << 127n)-1n).toString(), exp: 1}]);
   assert(probable.prime.confidence === 'probable', 'Large primality presented as proof');
   let jobId = 0;
