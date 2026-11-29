@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(root, 'worker.js'), 'utf8');
 let forcedClock = false, ticks = 0;
 const scope = {};
 vm.runInNewContext(source.replace('  workerScope.onmessage = async function (e) {',
-  '  workerScope.audit = {collectTaxonomyFast, collectTaxonomyFactors, isProbablePrime, reset: () => {workStarts = new Map(); incompleteReasons = new Set();}, notes: () => [...incompleteReasons]};\n  workerScope.onmessage = async function (e) {') + '\n__compendiumWorkerMain(scope);', {
+  '  workerScope.audit = {collectTaxonomyFast, collectTaxonomyFactors, displayWitness, isProbablePrime, reset: () => {workStarts = new Map(); incompleteReasons = new Set();}, notes: () => [...incompleteReasons]};\n  workerScope.onmessage = async function (e) {') + '\n__compendiumWorkerMain(scope);', {
   scope, performance: {now: () => performance.now() + (forcedClock ? ++ticks*1000 : 0)},
   setTimeout: (fn, ms) => ms === 0 ? setImmediate(fn) : setTimeout(fn, ms), clearTimeout
 });
@@ -29,6 +29,16 @@ async function run() {
     const fast = await scope.audit.collectTaxonomyFast(n, f.expected.prime, () => {});
     const factors = f.factors.map(p => ({...p, p: BigInt(p.pStr)}));
     const results = {...fast, ...scope.audit.collectTaxonomyFactors(n, factors)};
+    for (const [id, result] of Object.entries(results)) {
+      if (!result.displayWitness) continue;
+      assert(result.state === 'true' && result.displayFormula, 'Witness attached to a non-true result');
+      const w=result.displayWitness.map(BigInt);
+      if (id==='two_squares' || id==='three_squares') assert(w.reduce((s,v)=>s+v*v,0n)===n && w.every(v=>v>=0n), `Invalid square witness for ${n}`);
+      if (id==='loeschian') assert(w[0]**2n+w[0]*w[1]+w[1]**2n===n && w.every(v=>v>=0n), `Invalid norm witness for ${n}`);
+      if (id==='hypotenuse') assert(w[0]>0n && w[1]>0n && w[0]**2n+w[1]**2n===n*n && w[2]===n, `Invalid triangle witness for ${n}`);
+      if (id==='perfect_power') assert(w[0]**w[1]===n && w[0]>=2n && w[1]>=2n, `Invalid power witness for ${n}`);
+      assert(result.evidence===result.formula,'Verification evidence was overwritten');
+    }
     for (const [id, expected] of Object.entries(f.expected)) {
       const definition = browser.window.IntegerRelations.schema.properties.find(p => p.id === id);
       if (f.n < Number(definition.domain.slice(1))) continue;
@@ -96,6 +106,12 @@ async function run() {
   forcedClock = false;
   assert(limited.central_binomial.state === 'unknown' && limited.partition_number.state === 'unknown', 'Timeout interpreted as false');
   assert(scope.audit.notes().length >= 2, 'Unknown reasons missing');
+  scope.audit.reset(); forcedClock=true;
+  const presentationTimeout=await scope.audit.collectTaxonomyFast(123456789123456789n,false,()=>{});
+  forcedClock=false;
+  assert(presentationTimeout.three_squares.state==='true' && !presentationTimeout.three_squares.displayWitness && presentationTimeout.three_squares.displayFormula.includes('a^2 + b^2 + c^2'), 'Presentation timeout changed the verdict or invented a witness');
+  const displayView=project({}, {three_squares:{...direct(),formula:'verification algorithm',evidence:'kept evidence',displayFormula:'13 = 0^2 + 2^2 + 3^2'}}, '13');
+  assert(displayView.all[0].formula==='13 = 0^2 + 2^2 + 3^2' && displayView.all[0].evidence==='kept evidence','Display and evidence were not separated');
   const probable = scope.audit.collectTaxonomyFactors((1n << 127n)-1n, [{p: (1n << 127n)-1n, pStr: ((1n << 127n)-1n).toString(), exp: 1}]);
   assert(probable.prime.confidence === 'probable', 'Large primality presented as proof');
   let jobId = 0;

@@ -918,6 +918,46 @@ function __compendiumWorkerMain(workerScope) {
     return { state: state === null ? "unknown" : state ? "true" : "false", confidence, formula, evidence: formula, facts, source: "direct" };
   }
 
+  // Presentation witnesses are optional. Their budget never changes a verdict.
+  function displayWitness(n, kind, milliseconds = 15) {
+    const deadline = performance.now() + milliseconds;
+    let iterations = 0, exhausted = false;
+    const withinBudget = () => {
+      if (exhausted) return false;
+      if ((++iterations & 15) === 0 && performance.now() >= deadline) exhausted = true;
+      return !exhausted;
+    };
+    if (kind === "loeschian") {
+      for (let y = 0n; 3n*y*y <= n && withinBudget(); y++) {
+        const discriminant = 4n*n - 3n*y*y;
+        const root = isqrt(discriminant);
+        if (root*root !== discriminant || (root-y)%2n !== 0n) continue;
+        const x = (root-y)/2n;
+        if (x >= y && x*x+x*y+y*y === n) return [x,y];
+      }
+      return null;
+    }
+    const dimensions = kind === "three_squares" ? 3 : 2;
+    let reduced = n, scale = 1n;
+    if (dimensions === 3 && n > 0n) while (reduced%4n === 0n) { reduced/=4n; scale*=2n; }
+    for (let a=0n; a*a*3n<=reduced && withinBudget(); a++) {
+      const target = reduced-a*a;
+      let b=dimensions===3?a:0n, c=isqrt(target-b*b);
+      while (b<=c && withinBudget()) {
+        const value=b*b+c*c;
+        if (value===target) return (dimensions===3?[a,b,c]:[b,c]).map(v=>v*scale);
+        if (value<target) b++; else c--;
+      }
+      if (dimensions===2) break;
+    }
+    return null;
+  }
+
+  function presentation(result, formula, witness = null) {
+    result.displayFormula = formula;
+    if (witness) result.displayWitness = witness.map(String);
+  }
+
   async function collectTaxonomyFast(n, prime, publish) {
     const results = {};
     const put = (id, value, formula, confidence, facts) => { results[id] = relationResult(value, formula, confidence, facts); };
@@ -926,7 +966,9 @@ function __compendiumWorkerMain(workerScope) {
     let reduced = n, power = 0;
     while (reduced > 0n && reduced % 4n === 0n) { reduced /= 4n; power++; }
     put("three_squares", reduced % 8n !== 7n, `n = 4^${power} × ${fmtBig(reduced)}; 축약한 수 mod 8 = ${reduced % 8n} (7이면 불가능, 그 외 가능)`);
+    presentation(results.three_squares, `${fmtBig(n)} = a^2 + b^2 + c^2  (∃a,b,c ∈ ℤ_{≥0})`);
     if (n === 0n) {
+      presentation(results.three_squares, "0 = 0^2 + 0^2 + 0^2", [0n,0n,0n]);
       put("two_squares", true, "0² + 0² = 0");
       put("loeschian", true, "0² + 0×0 + 0² = 0");
       publish(results);
@@ -942,6 +984,8 @@ function __compendiumWorkerMain(workerScope) {
     if (n >= 2n) {
       put("prime", prime, prime ? `소수성 검사 통과: ${fmtBig(n)}` : "소수성 검사에서 합성수 확인", prime ? primeConfidence : "proven");
       put("composite", !prime, prime ? "소수성 검사 통과" : "소수성 검사에서 합성수 확인", prime ? primeConfidence : "proven");
+      presentation(results.prime, `D(${fmtBig(n)}) = {1, ${fmtBig(n)}}`);
+      presentation(results.composite, `${fmtBig(n)} = a × b  (∃a,b ∈ ℤ_{≥2})`);
     }
     let residual = n - 1n, a = 0, b = 0;
     if (residual > 0n) {
@@ -951,6 +995,12 @@ function __compendiumWorkerMain(workerScope) {
     put("pierpont_prime", prime && residual === 1n, `n − 1 = 2^${a} × 3^${b} × ${fmtBig(residual)}; n은 소수`, prime && residual === 1n ? primeConfidence : "proven");
     publish(results);
     await yieldSlice();
+    if (results.three_squares.state === "true") {
+      const witness = displayWitness(n, "three_squares", 30);
+      if (witness) presentation(results.three_squares, `${fmtBig(n)} = ${witness.map(v=>`${fmtBig(v)}^2`).join(" + ")}`, witness);
+      publish(results);
+      await yieldSlice();
+    }
     if (prime && n > 2n) {
       let lower = n - 2n, upper = n + 2n, complete = true;
       if (n === 3n) lower = 2n;
@@ -1051,6 +1101,44 @@ function __compendiumWorkerMain(workerScope) {
     put("two_squares", factors.every(f => f.p % 4n !== 3n || f.exp % 2 === 0), "3 mod 4인 모든 소인수의 지수가 짝수이면 두 제곱수 합");
     put("loeschian", factors.every(f => f.p % 3n !== 2n || f.exp % 2 === 0), "2 mod 3인 모든 소인수의 지수가 짝수이면 x²+xy+y² 꼴");
     put("hypotenuse", factors.some(f => f.p % 4n === 1n), "1 mod 4인 소인수가 존재하면 양의 정수 직각삼각형의 빗변");
+    // Keep theorem/factorization evidence above; show the defining form below.
+    presentation(results.two_squares, `${fmtBig(n)} = a^2 + b^2  (∃a,b ∈ ℤ_{≥0})`);
+    presentation(results.loeschian, `${fmtBig(n)} = x^2 + xy + y^2  (∃x,y ∈ ℤ_{≥0})`);
+    presentation(results.hypotenuse, `a^2 + b^2 = ${fmtBig(n)}^2  (∃a,b ∈ ℤ_{≥1})`);
+    presentation(results.cyclic_order, `∀G : |G| = ${fmtBig(n)} ⇒ G ≅ ℤ/${fmtBig(n)}ℤ`);
+    for (const id of ["two_squares", "loeschian"]) {
+      if (results[id].state !== "true") continue;
+      const witness = displayWitness(n, id);
+      if (!witness) continue;
+      const [a,b]=witness;
+      const expression = id === "two_squares" ? `${fmtBig(a)}^2 + ${fmtBig(b)}^2` : `${fmtBig(a)}^2 + ${fmtBig(a)}×${fmtBig(b)} + ${fmtBig(b)}^2`;
+      presentation(results[id], `${fmtBig(n)} = ${expression}`, witness);
+    }
+    if (results.hypotenuse.state === "true") {
+      const p=factors.find(f=>f.p%4n===1n).p;
+      const pair=displayWitness(p,"two_squares");
+      if (pair && pair[0]>0n && pair[1]>0n) {
+        const [u,v]=pair, multiplier=n/p;
+        const a=multiplier*absBig(u*u-v*v), b=multiplier*2n*u*v;
+        if (a>0n && b>0n && a*a+b*b===n*n) presentation(results.hypotenuse, `${fmtBig(a)}^2 + ${fmtBig(b)}^2 = ${fmtBig(n)}^2`, [a,b,n]);
+      }
+    }
+    if (n>=2n) {
+      const exponent=factors.reduce((s,f)=>gcd(s,BigInt(f.exp)),0n);
+      if (results.perfect_power.state === "true") {
+        const base=factors.reduce((s,f)=>s*f.p**(BigInt(f.exp)/exponent),1n);
+        presentation(results.perfect_power, `${fmtBig(n)} = ${fmtBig(base)}^${exponent}`, [base,exponent]);
+      }
+      if (results.hyperperfect.state === "true") presentation(results.hyperperfect, `${fmtBig(n)} = 1 + ${results.hyperperfect.facts["hyperperfect.k"]} × (${fmtBig(sigma)} − ${fmtBig(n)} − 1)`);
+    }
+    for (const id of ["deficient","perfect","abundant"]) {
+      const sign=id==="deficient"?"<":id==="perfect"?"=":">";
+      presentation(results[id], `s(${fmtBig(n)}) = σ(${fmtBig(n)}) − ${fmtBig(n)} = ${fmtBig(sigma-n)} ${sign} ${fmtBig(n)}`);
+    }
+    for (const id of ["unitary_deficient","unitary_perfect","unitary_abundant"]) {
+      const sign=id==="unitary_deficient"?"<":id==="unitary_perfect"?"=":">";
+      presentation(results[id], `s*(${fmtBig(n)}) = σ*(${fmtBig(n)}) − ${fmtBig(n)} = ${fmtBig(unitary-n)} ${sign} ${fmtBig(n)}`);
+    }
     return results;
   }
 
@@ -3211,18 +3299,7 @@ function __compendiumWorkerMain(workerScope) {
     }
 
     if (isPos && canBeSumOfTwoSquares) {
-      let sqFormula = `∀p ≡ 3 (mod 4) : 2 | v_p(${nDisp})`;
-      if (absN <= 10000000n) {
-        const limit = isqrt(absN / 2n);
-        for (let a = 0n; a <= limit; a++) {
-          const rem = absN - a * a;
-          const b = isqrt(rem);
-          if (b * b === rem) {
-            sqFormula = `${fmtBig(b)}^2 + ${fmtBig(a)}^2 = ${nDisp}`;
-            break;
-          }
-        }
-      }
+      const sqFormula = relationResults.two_squares.displayFormula;
       if (isPos) extraAlgebraic.push({ name: "두 제곱수의 합인 수", term: "sum_of_squares", formula: sqFormula });
     }
 

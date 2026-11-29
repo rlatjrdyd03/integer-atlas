@@ -14,6 +14,32 @@
   };
   const fallbackCategories = { fundamental: 'fundamental', primeTraits: 'prime_classes', divisorProps: 'divisor_structure', algebraic: 'algebraic', digits: 'decimal_digits' };
   const categoryLabels = { fundamental: '기본 분류', algebraic: '거듭제곱·기타 수열', ...Object.fromEntries(schema.categories.map(c => [c.id, c.label])) };
+  function definingFormula(property, n) {
+    const value = n.toString();
+    if (property.term === 'practical') return `∀m ∈ {1,…,${value}}, ∃D ⊆ Div(${value}) : m = Σ_{d∈D} d`;
+    if (property.term === 'primitive_root_modulus') return `∃g : ord_${value}(g) = φ(${value}), gcd(g,${value}) = 1`;
+    if (property.term === 'constructible_polygon') return `정${value}각형은 자와 컴퍼스로 작도 가능`;
+    if (property.term === 'full_reptend') return `period_10(1/${value}) = ${n-1n}`;
+    return property.formula;
+  }
+  function inferredFormula(id, n) {
+    const value=n.toString();
+    const forms={
+      prime_power:`${value} = p^e  (∃p ∈ ℙ, e ∈ ℤ_{≥1})`,
+      composite_prime_power:`${value} = p^e  (∃p ∈ ℙ, e ∈ ℤ_{≥2})`,
+      perfect_power:`${value} = a^e  (∃a,e ∈ ℤ_{≥2})`,
+      two_squares:`${value} = a^2 + b^2  (∃a,b ∈ ℤ_{≥0})`,
+      three_squares:`${value} = a^2 + b^2 + c^2  (∃a,b,c ∈ ℤ_{≥0})`,
+      cyclic_order:`∀G : |G| = ${value} ⇒ G ≅ ℤ/${value}ℤ`,
+      deficient:`s(${value}) < ${value}`,
+      perfect:`s(${value}) = ${value}`,
+      abundant:`s(${value}) > ${value}`,
+      unitary_deficient:`s*(${value}) < ${value}`,
+      unitary_perfect:`s*(${value}) = ${value}`,
+      unitary_abundant:`s*(${value}) > ${value}`
+    };
+    return forms[id] || definitions.get(id).definition;
+  }
   function test(c, facts) {
     if (c.facts) {
       if (!c.facts.every(k => facts[k] !== undefined)) return false;
@@ -36,7 +62,7 @@
         if (!inDomain && p.name !== '짝수') continue;
         if (definitions.has(id) && direct[id]) { legacyEvidence.set(id, p.formula); continue; }
         const key = definitions.has(id) && inDomain ? id : `legacy:${p.name}`;
-        nodes.set(key, { ...p, propertyId: key, category: fallbackCategories[group], confidence: p.confidence || 'proven', evidence: p.evidence || p.formula, ancestors: [] });
+        nodes.set(key, { ...p, formula: definingFormula(p, n), propertyId: key, category: fallbackCategories[group], confidence: p.confidence || 'proven', evidence: p.evidence || p.formula, ancestors: [] });
       }
     }
     for (const [id, value] of Object.entries(direct)) {
@@ -44,7 +70,7 @@
       results[id] = { ...value };
       if (value.state !== 'true') continue;
       const def = definitions.get(id);
-      nodes.set(id, { propertyId: id, name: def.label, term: id, formula: id === 'two_squares' && legacyEvidence.get(id) || value.formula || def.definition, category: basicProperties.has(id) ? 'fundamental' : def.category, confidence: value.confidence, evidence: value.evidence, facts: value.facts, ancestors: [] });
+      nodes.set(id, { propertyId: id, name: def.label, term: id, formula: value.displayFormula || (id === 'two_squares' && legacyEvidence.get(id)) || value.formula || def.definition, category: basicProperties.has(id) ? 'fundamental' : def.category, confidence: value.confidence, evidence: value.evidence, facts: value.facts, ancestors: [] });
     }
     const trueProven = id => results[id]?.state === 'true' && results[id]?.confidence === 'proven';
     let changed = true;
@@ -64,7 +90,7 @@
         // Probable false is not a proven contradiction; retain its evidence.
         results[id] = { state: 'true', confidence: 'proven', evidence: note, source: 'derived', previous: results[id] };
         const def = definitions.get(id);
-        nodes.set(id, { propertyId: id, name: def.label, term: id, category: basicProperties.has(id) ? 'fundamental' : def.category, formula: def.definition, confidence: 'proven', evidence: note, conditional, ancestors: [] });
+        nodes.set(id, { propertyId: id, name: def.label, term: id, category: basicProperties.has(id) ? 'fundamental' : def.category, formula: inferredFormula(id,n), confidence: 'proven', evidence: note, conditional, ancestors: [] });
         changed = true;
       };
       for (const edge of schema.unconditional_implications) {

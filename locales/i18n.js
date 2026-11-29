@@ -32,6 +32,7 @@
     if (phrases.has(trimmed)) return value.replace(trimmed, phrases.get(trimmed)[locale]);
     return value
       .replace(/현재 '양의 정수\(ℕ\) 모드'에서는 1 이상의 자연수만 다룹니다\. .+의 성질을 보려면 '모든 정수\(ℤ\) 모드'로 전환하십시오\./g, () => locale === 'en' ? 'Positive-integer mode accepts n≥1. Switch to all integers (ℤ) to inspect zero or negative integers.' : '正の整数モードはn≥1のみを扱います。0や負数の性質を見るには、すべての整数（ℤ）に切り替えてください。')
+      .replace(/정(\d+)각형은 자와 컴퍼스로 작도 가능/g, (_,n) => locale === 'en' ? `Regular ${n}-gon is constructible with straightedge and compass` : `正${n}角形は定規とコンパスで作図可能`)
       .replace(/정(\d+)각형 작도 가능/g, (_,n) => locale === 'en' ? `Regular ${n}-gon is constructible` : `正${n}角形が作図可能`)
       .replace(/앞 k자리 수/g, () => locale === 'en' ? 'first k digits' : '先頭k桁の数')
       .replace(/현재 (\d+)개 발견/g, (_,n) => locale === 'en' ? `${n} found` : `${n}件を確認`)
