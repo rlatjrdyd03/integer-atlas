@@ -121,7 +121,7 @@
       return;
     }
     try {
-      worker = new Worker("worker.js?v=20261129-6");
+      worker = new Worker("worker.js?v=20261129-7");
       const createdWorker = worker;
       worker.onmessage = handleWorkerMessage;
       worker.onerror = function (e) {
@@ -152,7 +152,7 @@
     }
 
     const script = document.createElement("script");
-    script.src = "worker.js?v=20261129-6";
+    script.src = "worker.js?v=20261129-7";
     script.onload = function () {
       if (generation !== workerGeneration) return;
       const workerFn = window.__COMPENDIUM_WORKER_MAIN;

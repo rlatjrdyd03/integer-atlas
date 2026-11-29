@@ -14,16 +14,21 @@
   };
   const fallbackCategories = { fundamental: 'fundamental', primeTraits: 'prime_classes', divisorProps: 'divisor_structure', algebraic: 'algebraic', digits: 'decimal_digits' };
   const categoryLabels = { fundamental: '기본 분류', algebraic: '거듭제곱·기타 수열', ...Object.fromEntries(schema.categories.map(c => [c.id, c.label])) };
+  function fmtShort(n, maxLen = 18) {
+    const s = n.toString();
+    if (s.length <= maxLen) return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `${s.slice(0, 6)}…${s.slice(-4)}`;
+  }
   function definingFormula(property, n) {
-    const value = n.toString();
+    const value = fmtShort(n);
     if (property.term === 'practical') return `∀m ∈ {1,…,${value}}, ∃D ⊆ Div(${value}) : m = Σ_{d∈D} d`;
     if (property.term === 'primitive_root_modulus') return `∃g : ord_${value}(g) = φ(${value}), gcd(g,${value}) = 1`;
     if (property.term === 'constructible_polygon') return `정${value}각형은 자와 컴퍼스로 작도 가능`;
-    if (property.term === 'full_reptend') return `period_10(1/${value}) = ${n-1n}`;
+    if (property.term === 'full_reptend') return `period_10(1/${value}) = ${fmtShort(n - 1n)}`;
     return property.formula;
   }
   function inferredFormula(id, n) {
-    const value=n.toString();
+    const value = fmtShort(n);
     const forms={
       prime_power:`${value} = p^e  (∃p ∈ ℙ, e ∈ ℤ_{≥1})`,
       composite_prime_power:`${value} = p^e  (∃p ∈ ℙ, e ∈ ℤ_{≥2})`,
